@@ -1,6 +1,13 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
+const GRID_CONFIG = {
+  cols: 12,
+  rows: 7,
+  paddingRatio: 0.05,
+  minPadding: 16
+};
+
 let viewportWidth = canvas.width || 960;
 let viewportHeight = canvas.height || 540;
 let sceneTime = 0;
@@ -239,6 +246,67 @@ function drawLighthouse(width, height, horizonY, scale, sweepAngle = beaconAngle
   ctx.fill();
 }
 
+/**
+ * Computes centered, canvas-fitted grid dimensions in logical CSS pixels.
+ */
+function getGridLayout(width = viewportWidth, height = viewportHeight) {
+  const { cols, rows, paddingRatio, minPadding } = GRID_CONFIG;
+  const rawPadding = Math.max(minPadding, Math.round(Math.min(width, height) * paddingRatio));
+  const padding = Math.min(rawPadding, Math.floor(Math.min(width, height) * 0.2));
+  const availableWidth = Math.max(0, width - padding * 2);
+  const availableHeight = Math.max(0, height - padding * 2);
+  const cellSize = Math.floor(Math.min(availableWidth / cols, availableHeight / rows));
+  const gridWidth = cols * cellSize;
+  const gridHeight = rows * cellSize;
+  const originX = Math.floor((width - gridWidth) / 2);
+  const originY = Math.floor((height - gridHeight) / 2);
+
+  return {
+    cols,
+    rows,
+    cellSize,
+    gridWidth,
+    gridHeight,
+    originX,
+    originY
+  };
+}
+
+/**
+ * Draws evenly spaced puzzle grid lines and an outer boundary over the scene.
+ */
+function drawGrid(grid) {
+  if (grid.cellSize <= 0) {
+    return;
+  }
+
+  const { cols, rows, cellSize, gridWidth, gridHeight, originX, originY } = grid;
+
+  ctx.save();
+  ctx.lineWidth = 1;
+
+  // Inner evenly spaced grid lines
+  ctx.strokeStyle = "rgba(186, 220, 250, 0.24)";
+  ctx.beginPath();
+  for (let col = 1; col < cols; col++) {
+    const x = originX + col * cellSize + 0.5;
+    ctx.moveTo(x, originY + 0.5);
+    ctx.lineTo(x, originY + gridHeight + 0.5);
+  }
+  for (let row = 1; row < rows; row++) {
+    const y = originY + row * cellSize + 0.5;
+    ctx.moveTo(originX + 0.5, y);
+    ctx.lineTo(originX + gridWidth + 0.5, y);
+  }
+  ctx.stroke();
+
+  // Outer grid boundary
+  ctx.strokeStyle = "rgba(205, 232, 255, 0.42)";
+  ctx.strokeRect(originX + 0.5, originY + 0.5, gridWidth, gridHeight);
+
+  ctx.restore();
+}
+
 function drawTitle(width, height, scale) {
   ctx.textAlign = "center";
 
@@ -254,12 +322,14 @@ function drawTitle(width, height, scale) {
 function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
+  const grid = getGridLayout(width, height);
 
   ctx.clearRect(0, 0, width, height);
   const moonX = drawSky(width, horizonY, scale);
   drawShoreline(width, horizonY, scale);
   drawSea(width, height, horizonY, scale, moonX);
   drawLighthouse(width, height, horizonY, scale);
+  drawGrid(grid);
   drawTitle(width, height, scale);
 }
 
