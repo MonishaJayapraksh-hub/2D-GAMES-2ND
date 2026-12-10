@@ -496,7 +496,14 @@ function drawPlayerMarker(grid) {
 }
 
 /**
- * Moves the player marker by one cardinal grid cell if inside bounds, then redraws.
+ * Returns true if (col, row) is inside bounds and not blocked by an obstacle.
+ */
+function canMoveToCell(col, row, grid = getGridLayout()) {
+  return isValidGridCell(col, row, grid) && !isObstacleCell(col, row);
+}
+
+/**
+ * Moves the player marker by one cardinal grid cell if valid and unblocked, then redraws.
  */
 function movePlayer(dCol, dRow) {
   if (!Number.isInteger(dCol) || !Number.isInteger(dRow) || Math.abs(dCol) + Math.abs(dRow) !== 1) {
@@ -507,7 +514,7 @@ function movePlayer(dCol, dRow) {
   const nextCol = player.col + dCol;
   const nextRow = player.row + dRow;
 
-  if (!isValidGridCell(nextCol, nextRow, grid)) {
+  if (!canMoveToCell(nextCol, nextRow, grid)) {
     return false;
   }
 
