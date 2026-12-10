@@ -1204,20 +1204,22 @@ function startAnimationLoop() {
   animationFrameId = window.requestAnimationFrame(stepAnimation);
 }
 
-function getTopHudHeight(scale) {
-  const fontSize = Math.max(11, Math.round(13 * scale));
-  return Math.max(26, fontSize + Math.round(12 * scale));
+function getTopHudHeight(width, scale) {
+  const fontSize = Math.max(10.5, Math.round(13 * scale));
+  const rowH = Math.max(24, fontSize + Math.round(10 * scale));
+  return width < 640 ? rowH * 2 + 6 : rowH;
 }
 
 /**
- * Draws the top HUD bar showing target area and current enclosed area.
+ * Draws the top HUD bar, wrapping into two rows on narrow mobile screens.
  */
 function drawStatusHud(width, scale) {
-  const fontSize = Math.max(11, Math.round(13 * scale));
-  const padX = Math.max(12, Math.round(16 * scale));
-  const pillH = getTopHudHeight(scale);
-  const pillY = Math.round(Math.max(8, 10 * scale));
-  const radius = Math.min(9, pillH / 2);
+  const compact = width < 640;
+  const fontSize = compact ? 11 : Math.max(11, Math.round(13 * scale));
+  const padX = compact ? 12 : Math.max(12, Math.round(16 * scale));
+  const pillH = getTopHudHeight(width, scale);
+  const pillY = Math.round(Math.max(6, 8 * scale));
+  const radius = compact ? 10 : Math.min(9, pillH / 2);
 
   const areaMatched = roundState.currentArea === roundState.targetArea;
   const lowTime = roundState.remainingSeconds <= 10;
@@ -1261,7 +1263,8 @@ function drawStatusHud(width, scale) {
     }
   ];
 
-  const separator = "   |   ";
+  const separator = compact ? "  |  " : "   |   ";
+  const rows = compact ? [segments.slice(0, 3), segments.slice(3)] : [segments];
 
   ctx.save();
   ctx.textAlign = "left";
@@ -1270,17 +1273,21 @@ function drawStatusHud(width, scale) {
   ctx.font = `${fontSize}px Georgia, serif`;
   const sepWidth = ctx.measureText(separator).width;
 
-  let contentWidth = 0;
-  const measured = segments.map((seg, index) => {
-    ctx.font = `${fontSize}px Georgia, serif`;
-    const labelW = ctx.measureText(seg.label).width;
-    ctx.font = `bold ${fontSize}px Georgia, serif`;
-    const valueW = ctx.measureText(seg.value).width;
-    contentWidth += labelW + valueW + (index < segments.length - 1 ? sepWidth : 0);
-    return { ...seg, labelW, valueW };
+  const measuredRows = rows.map((rowSegments) => {
+    let rowWidth = 0;
+    const items = rowSegments.map((seg, index) => {
+      ctx.font = `${fontSize}px Georgia, serif`;
+      const labelW = ctx.measureText(seg.label).width;
+      ctx.font = `bold ${fontSize}px Georgia, serif`;
+      const valueW = ctx.measureText(seg.value).width;
+      rowWidth += labelW + valueW + (index < rowSegments.length - 1 ? sepWidth : 0);
+      return { ...seg, labelW, valueW };
+    });
+    return { items, rowWidth };
   });
 
-  const pillW = Math.ceil(contentWidth) + padX * 2;
+  const maxRowWidth = Math.max(...measuredRows.map((r) => r.rowWidth));
+  const pillW = Math.min(width - 16, Math.ceil(maxRowWidth) + padX * 2);
   const pillX = Math.round((width - pillW) / 2);
 
   buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
@@ -1294,33 +1301,36 @@ function drawStatusHud(width, scale) {
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  let cursorX = pillX + padX;
-  const textY = pillY + pillH / 2 + 0.5;
+  const rowStep = pillH / measuredRows.length;
+  measuredRows.forEach((row, rowIndex) => {
+    let cursorX = Math.round((width - row.rowWidth) / 2);
+    const textY = pillY + rowStep * (rowIndex + 0.5) + 0.5;
 
-  measured.forEach((seg, index) => {
-    const indicatorAlpha = seg.fadesInFog && roundState.status === "playing"
-      ? Math.max(0.12, 1 - fogState.density * 0.92)
-      : 1;
+    row.items.forEach((seg, index) => {
+      const indicatorAlpha = seg.fadesInFog && roundState.status === "playing"
+        ? Math.max(0.12, 1 - fogState.density * 0.92)
+        : 1;
 
-    ctx.save();
-    ctx.globalAlpha = indicatorAlpha;
-    ctx.font = `${fontSize}px Georgia, serif`;
-    ctx.fillStyle = "#a9c0d8";
-    ctx.fillText(seg.label, cursorX, textY);
-    cursorX += seg.labelW;
-
-    ctx.font = `bold ${fontSize}px Georgia, serif`;
-    ctx.fillStyle = seg.color;
-    ctx.fillText(seg.value, cursorX, textY);
-    cursorX += seg.valueW;
-    ctx.restore();
-
-    if (index < measured.length - 1) {
+      ctx.save();
+      ctx.globalAlpha = indicatorAlpha;
       ctx.font = `${fontSize}px Georgia, serif`;
-      ctx.fillStyle = "rgba(169, 192, 216, 0.45)";
-      ctx.fillText(separator, cursorX, textY);
-      cursorX += sepWidth;
-    }
+      ctx.fillStyle = "#a9c0d8";
+      ctx.fillText(seg.label, cursorX, textY);
+      cursorX += seg.labelW;
+
+      ctx.font = `bold ${fontSize}px Georgia, serif`;
+      ctx.fillStyle = seg.color;
+      ctx.fillText(seg.value, cursorX, textY);
+      cursorX += seg.valueW;
+      ctx.restore();
+
+      if (index < row.items.length - 1) {
+        ctx.font = `${fontSize}px Georgia, serif`;
+        ctx.fillStyle = "rgba(169, 192, 216, 0.45)";
+        ctx.fillText(separator, cursorX, textY);
+        cursorX += sepWidth;
+      }
+    });
   });
 
   // Drifting fog veil rolling across the target/enclosed indicators
@@ -1515,9 +1525,9 @@ function drawHudMessage(width, scale) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const pillW = Math.ceil(ctx.measureText(hudMessage.text).width) + padX * 2;
+  const pillW = Math.min(width - 16, Math.ceil(ctx.measureText(hudMessage.text).width) + padX * 2);
   const pillX = Math.round((width - pillW) / 2);
-  const topHudBottom = Math.round(Math.max(8, 10 * scale)) + getTopHudHeight(scale);
+  const topHudBottom = Math.round(Math.max(6, 8 * scale)) + getTopHudHeight(width, scale);
   const pillY = topHudBottom + Math.round(Math.max(6, 6 * scale));
   const radius = Math.min(8, pillH / 2);
 
@@ -1529,7 +1539,7 @@ function drawHudMessage(width, scale) {
   ctx.stroke();
 
   ctx.fillStyle = style.text;
-  ctx.fillText(hudMessage.text, width / 2, pillY + pillH / 2 + 0.5);
+  ctx.fillText(hudMessage.text, width / 2, pillY + pillH / 2 + 0.5, pillW - 16);
 
   ctx.restore();
 }
@@ -1780,6 +1790,27 @@ function drawOutcomeOverlay(width, height, scale) {
   ctx.restore();
 }
 
+function drawActionButtons(buttons, startX, y, pillH, gap, btnFont, radius) {
+  let btnX = startX;
+  for (const btn of buttons) {
+    buildRoundedRectPath(btnX, y, btn.w, pillH, radius);
+    ctx.fillStyle = btn.tone === "gold"
+      ? "rgba(62, 48, 14, 0.90)"
+      : btn.tone === "warn"
+        ? "rgba(56, 20, 26, 0.90)"
+        : "rgba(12, 48, 44, 0.90)";
+    ctx.fill();
+    ctx.strokeStyle = btn.tone === "gold" ? "#fde68a" : btn.tone === "warn" ? "#fca5a5" : "#5eead4";
+    ctx.stroke();
+
+    ctx.font = btnFont;
+    ctx.fillStyle = btn.tone === "gold" ? "#fef3c7" : btn.tone === "warn" ? "#fee2e2" : "#ccfbf1";
+    ctx.fillText(btn.label, btnX + btn.w / 2, y + pillH / 2 + 0.5);
+    uiButtons.push({ id: btn.id, x: btnX, y, w: btn.w, h: pillH });
+    btnX += btn.w + gap;
+  }
+}
+
 /**
  * Draws a compact HUD hint explaining how to start and cancel a trace.
  */
@@ -1798,17 +1829,18 @@ function drawHudHint(width, height, scale) {
     label = `Last trace: ${trace.area} ${unitLabel}  \u2022  Space/Tap: New trace`;
   }
 
-  const fontSize = Math.max(11, Math.round(12.5 * scale));
+  const fontSize = Math.max(10.5, Math.round(12.5 * scale));
   const padX = Math.max(10, Math.round(14 * scale));
-  const pillH = Math.max(24, fontSize + Math.round(10 * scale));
-  const bottomY = Math.round(height - pillH - Math.max(6, 8 * scale));
+  const pillH = Math.max(26, fontSize + Math.round(12 * scale));
+  const compact = width < 720;
+  const bottomMargin = Math.max(6, 8 * scale);
 
   ctx.save();
   ctx.font = `${fontSize}px Georgia, serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const canShowTouchButtons = roundState.status === "playing" && width >= 460;
+  const canShowTouchButtons = roundState.status === "playing";
   const actionSpecs = [];
   if (canShowTouchButtons) {
     if (!trace.active) {
@@ -1828,61 +1860,58 @@ function drawHudHint(width, height, scale) {
     actionSpecs.push({ id: "restart-level", label: "Restart", tone: "gold" });
   }
 
-  const hintW = Math.ceil(ctx.measureText(label).width) + padX * 2;
-  const gap = Math.round(8 * scale);
+  const gap = Math.round(8 * Math.max(0.8, scale));
   const btnFont = `bold ${fontSize}px Georgia, serif`;
   ctx.font = btnFont;
   const measuredBtns = actionSpecs.map((btn) => ({
     ...btn,
-    w: Math.max(Math.round(58 * scale), Math.ceil(ctx.measureText(btn.label).width) + padX * 1.4)
+    w: Math.max(Math.round(58 * Math.max(0.85, scale)), Math.ceil(ctx.measureText(btn.label).width) + padX * 1.4)
   }));
-  const btnsTotalW = measuredBtns.reduce((sum, b) => sum + b.w + gap, 0);
-  const totalRowW = hintW + btnsTotalW;
-  let startX = Math.round((width - totalRowW) / 2);
-
-  // Draw help pill
-  const radius = Math.min(8, pillH / 2);
-  buildRoundedRectPath(startX, bottomY, hintW, pillH, radius);
-  ctx.fillStyle = "rgba(6, 14, 24, 0.82)";
-  ctx.fill();
-  ctx.strokeStyle = trace.active
-    ? "rgba(94, 234, 212, 0.55)"
-    : trace.closed
-      ? "rgba(110, 231, 183, 0.55)"
-      : "rgba(186, 220, 250, 0.32)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  const btnsTotalW = measuredBtns.reduce((sum, b, idx) => sum + b.w + (idx > 0 ? gap : 0), 0);
 
   ctx.font = `${fontSize}px Georgia, serif`;
-  ctx.fillStyle = trace.active ? "#ccfbf1" : trace.closed ? "#d1fae5" : "#c8d9eb";
-  ctx.fillText(label, startX + hintW / 2, bottomY + pillH / 2 + 0.5);
+  const hintText = compact && roundState.status === "playing"
+    ? (trace.active ? `Tracing (${trace.path.length}) • Tap cells or Close` : "Tap/Drag or Arrows • Tap Trace to begin")
+    : label;
+  const hintW = Math.min(width - 16, Math.ceil(ctx.measureText(hintText).width) + padX * 2);
+  const radius = Math.min(8, pillH / 2);
 
-  let btnX = startX + hintW + gap;
-  for (const btn of measuredBtns) {
-    buildRoundedRectPath(btnX, bottomY, btn.w, pillH, radius);
-    ctx.fillStyle = btn.tone === "gold"
-      ? "rgba(62, 48, 14, 0.90)"
-      : btn.tone === "warn"
-        ? "rgba(56, 20, 26, 0.90)"
-        : "rgba(12, 48, 44, 0.90)";
+  if (compact && measuredBtns.length > 0) {
+    const btnRowY = Math.round(height - pillH - bottomMargin);
+    const hintRowY = Math.round(btnRowY - pillH - 6);
+    const hintX = Math.round((width - hintW) / 2);
+
+    buildRoundedRectPath(hintX, hintRowY, hintW, pillH, radius);
+    ctx.fillStyle = "rgba(6, 14, 24, 0.82)";
     ctx.fill();
-    ctx.strokeStyle = btn.tone === "gold"
-      ? "#fde68a"
-      : btn.tone === "warn"
-        ? "#fca5a5"
-        : "#5eead4";
+    ctx.strokeStyle = trace.active ? "rgba(94, 234, 212, 0.55)" : "rgba(186, 220, 250, 0.32)";
+    ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.font = btnFont;
-    ctx.fillStyle = btn.tone === "gold"
-      ? "#fef3c7"
-      : btn.tone === "warn"
-        ? "#fee2e2"
-        : "#ccfbf1";
-    ctx.fillText(btn.label, btnX + btn.w / 2, bottomY + pillH / 2 + 0.5);
+    ctx.fillStyle = trace.active ? "#ccfbf1" : "#c8d9eb";
+    ctx.fillText(hintText, width / 2, hintRowY + pillH / 2 + 0.5, hintW - 14);
 
-    uiButtons.push({ id: btn.id, x: btnX, y: bottomY, w: btn.w, h: pillH });
-    btnX += btn.w + gap;
+    drawActionButtons(measuredBtns, Math.round((width - btnsTotalW) / 2), btnRowY, pillH, gap, btnFont, radius);
+  } else {
+    const bottomY = Math.round(height - pillH - bottomMargin);
+    const totalRowW = hintW + (measuredBtns.length > 0 ? gap + btnsTotalW : 0);
+    const startX = Math.round((width - totalRowW) / 2);
+
+    buildRoundedRectPath(startX, bottomY, hintW, pillH, radius);
+    ctx.fillStyle = "rgba(6, 14, 24, 0.82)";
+    ctx.fill();
+    ctx.strokeStyle = trace.active
+      ? "rgba(94, 234, 212, 0.55)"
+      : trace.closed
+        ? "rgba(110, 231, 183, 0.55)"
+        : "rgba(186, 220, 250, 0.32)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = trace.active ? "#ccfbf1" : trace.closed ? "#d1fae5" : "#c8d9eb";
+    ctx.fillText(hintText, startX + hintW / 2, bottomY + pillH / 2 + 0.5, hintW - 14);
+
+    drawActionButtons(measuredBtns, startX + hintW + gap, bottomY, pillH, gap, btnFont, radius);
   }
 
   ctx.restore();
