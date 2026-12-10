@@ -9,6 +9,7 @@ const LEVELS = [
     rows: 7,
     startCell: { col: 6, row: 5 },
     targetArea: 4,
+    moveLimit: 18,
     durationSeconds: 60,
     fogDelaySeconds: 10,
     fogRampSeconds: 38,
@@ -34,6 +35,7 @@ const LEVELS = [
     rows: 7,
     startCell: { col: 3, row: 3 },
     targetArea: 6,
+    moveLimit: 18,
     durationSeconds: 55,
     fogDelaySeconds: 8,
     fogRampSeconds: 34,
@@ -44,7 +46,8 @@ const LEVELS = [
       [6, 4],
       [2, 5],
       [9, 1],
-      [10, 4]
+      [10, 4],
+      [7, 5]
     ],
     targetMarkers: [
       [8, 2],
@@ -59,6 +62,7 @@ const LEVELS = [
     rows: 7,
     startCell: { col: 2, row: 4 },
     targetArea: 5,
+    moveLimit: 20,
     durationSeconds: 55,
     fogDelaySeconds: 7,
     fogRampSeconds: 32,
@@ -66,9 +70,12 @@ const LEVELS = [
     obstacles: [
       [0, 2],
       [3, 2],
+      [4, 0],
       [5, 1],
       [5, 5],
+      [6, 3],
       [8, 3],
+      [9, 2],
       [10, 5]
     ],
     targetMarkers: [
@@ -84,15 +91,19 @@ const LEVELS = [
     rows: 7,
     startCell: { col: 5, row: 5 },
     targetArea: 8,
+    moveLimit: 20,
     durationSeconds: 50,
     fogDelaySeconds: 6,
     fogRampSeconds: 28,
     refractionStrength: 0.68,
     obstacles: [
       [1, 3],
+      [2, 4],
       [3, 1],
+      [4, 2],
       [6, 2],
       [8, 4],
+      [9, 2],
       [9, 5],
       [10, 1]
     ],
@@ -109,6 +120,7 @@ const LEVELS = [
     rows: 7,
     startCell: { col: 4, row: 5 },
     targetArea: 9,
+    moveLimit: 22,
     durationSeconds: 45,
     fogDelaySeconds: 5,
     fogRampSeconds: 24,
@@ -116,9 +128,13 @@ const LEVELS = [
     obstacles: [
       [1, 2],
       [2, 5],
+      [3, 1],
+      [3, 4],
       [5, 3],
       [7, 1],
       [8, 4],
+      [9, 1],
+      [9, 4],
       [10, 2]
     ],
     targetMarkers: [
@@ -172,8 +188,10 @@ const roundState = {
   levelName: LEVEL_ONE.name,
   targetArea: LEVEL_ONE.targetArea,
   currentArea: 0,
+  movesRemaining: LEVEL_ONE.moveLimit,
   remainingSeconds: LEVEL_ONE.durationSeconds,
   status: "title",
+  failReason: "",
   timerId: null
 };
 
@@ -1073,6 +1091,7 @@ function startCountdownTimer() {
     if (roundState.remainingSeconds === 0) {
       stopCountdownTimer();
       roundState.status = "timeout";
+      roundState.failReason = "timeout";
       trace.active = false;
       trace.path = [];
       trace.keys.clear();
@@ -1129,8 +1148,10 @@ function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
   roundState.levelName = level.name;
   roundState.targetArea = level.targetArea;
   roundState.currentArea = 0;
+  roundState.movesRemaining = level.moveLimit;
   roundState.remainingSeconds = level.durationSeconds;
   roundState.status = "playing";
+  roundState.failReason = "";
 
   fogState.delaySeconds = level.fogDelaySeconds;
   fogState.rampSeconds = level.fogRampSeconds;
@@ -1182,6 +1203,7 @@ function drawStatusHud(width, scale) {
 
   const areaMatched = roundState.currentArea === roundState.targetArea;
   const lowTime = roundState.remainingSeconds <= 10;
+  const lowMoves = roundState.movesRemaining <= 3;
   const segments = [
     {
       label: "Lvl: ",
@@ -1190,16 +1212,22 @@ function drawStatusHud(width, scale) {
       fadesInFog: false
     },
     {
-      label: "Target Area: ",
+      label: "Target: ",
       value: `${roundState.targetArea}`,
       color: "#fde68a",
       fadesInFog: true
     },
     {
-      label: "Enclosed Area: ",
+      label: "Area: ",
       value: `${roundState.currentArea}`,
       color: areaMatched ? "#6ee7b7" : "#f4f7fb",
       fadesInFog: true
+    },
+    {
+      label: "Moves: ",
+      value: `${roundState.movesRemaining}`,
+      color: lowMoves || roundState.failReason === "moves" ? "#fca5a5" : "#a5f3fc",
+      fadesInFog: false
     },
     {
       label: "Time: ",
@@ -1236,7 +1264,7 @@ function drawStatusHud(width, scale) {
   ctx.fill();
   ctx.strokeStyle = roundState.status === "won"
     ? "rgba(110, 231, 183, 0.65)"
-    : roundState.status === "timeout"
+    : roundState.status === "timeout" || roundState.status === "failed"
       ? "rgba(252, 165, 165, 0.65)"
       : "rgba(186, 220, 250, 0.42)";
   ctx.lineWidth = 1;
@@ -1625,13 +1653,14 @@ function drawPauseOverlay(width, height, scale) {
  * Draws a clear centered win or fail overlay card with replay instructions.
  */
 function drawOutcomeOverlay(width, height, scale) {
-  if (roundState.status !== "won" && roundState.status !== "timeout") {
+  if (roundState.status !== "won" && roundState.status !== "timeout" && roundState.status !== "failed") {
     return;
   }
 
   const uiScale = Math.max(0.85, scale);
   const isWin = roundState.status === "won";
   const isFinalLevel = roundState.levelIndex >= LEVELS.length - 1;
+  const outOfMoves = roundState.failReason === "moves";
   const cardW = Math.min(width - 32, Math.round(450 * uiScale));
   const cardH = Math.round(212 * uiScale);
   const cardX = Math.round((width - cardW) / 2);
@@ -1659,7 +1688,9 @@ function drawOutcomeOverlay(width, height, scale) {
     ? isFinalLevel
       ? "ALL HARBORS GUIDED!"
       : "BEACON ALIGNED!"
-    : "LOST IN THE FOG";
+    : outOfMoves
+      ? "OUT OF MOVES"
+      : "LOST IN THE FOG";
   ctx.fillText(heading, width / 2, cardY + cardH * 0.22);
 
   const bodySize = Math.max(12, Math.round(14.5 * scale));
@@ -1667,7 +1698,9 @@ function drawOutcomeOverlay(width, height, scale) {
   ctx.fillStyle = "#dbeafe";
   const detailText = isWin
     ? `${roundState.levelName}: matched ${roundState.targetArea} units (${formatTime(roundState.remainingSeconds)} left)`
-    : `${roundState.levelName}: time expired before matching ${roundState.targetArea} units`;
+    : outOfMoves
+      ? `${roundState.levelName}: ran out of moves before matching ${roundState.targetArea} units`
+      : `${roundState.levelName}: time expired before matching ${roundState.targetArea} units`;
   ctx.fillText(detailText, width / 2, cardY + cardH * 0.44);
 
   const btnW = Math.round(146 * uiScale);
@@ -1730,8 +1763,10 @@ function drawHudHint(width, height, scale) {
   let label = "Move: Arrows/WASD/Tap  \u2022  Space: Trace  \u2022  Esc: Cancel";
   if (roundState.status === "won") {
     label = `Target matched! (${roundState.currentArea} / ${roundState.targetArea} grid units)`;
-  } else if (roundState.status === "timeout") {
-    label = "Time's up! Countdown reached 00:00";
+  } else if (roundState.status === "timeout" || roundState.status === "failed") {
+    label = roundState.failReason === "moves"
+      ? "Out of moves! Press Enter or R to Retry"
+      : "Time's up! Press Enter or R to Retry";
   } else if (trace.active) {
     label = `Tracing (${trace.path.length})  \u2022  Return to start or tap Close  \u2022  Esc: Cancel`;
   } else if (trace.closed && trace.area !== null) {
@@ -1931,6 +1966,7 @@ function movePlayer(dCol, dRow) {
 
       player.col = nextCol;
       player.row = nextRow;
+      roundState.movesRemaining = Math.max(0, roundState.movesRemaining - 1);
       trace.active = false;
       trace.closed = true;
       trace.area = enclosedArea;
@@ -1947,6 +1983,12 @@ function movePlayer(dCol, dRow) {
           "success",
           0
         );
+      } else if (roundState.movesRemaining === 0) {
+        roundState.status = "failed";
+        roundState.failReason = "moves";
+        stopCountdownTimer();
+        triggerFeedbackFlash("rgba(248, 113, 113, 1)", 0.25);
+        showHudMessage("Out of moves! Target area not reached.", "error", 0);
       } else {
         showHudMessage(
           `Boundary closed! Area: ${enclosedArea} ${unitLabel} (Target: ${roundState.targetArea})`,
@@ -1967,11 +2009,23 @@ function movePlayer(dCol, dRow) {
 
   player.col = nextCol;
   player.row = nextRow;
+  roundState.movesRemaining = Math.max(0, roundState.movesRemaining - 1);
 
   if (trace.active) {
     trace.path.push({ col: nextCol, row: nextRow });
     trace.keys.add(cellKey(nextCol, nextRow));
     spawnCellRipple(nextCol, nextRow, "rgba(94, 234, 212, 0.9)");
+  }
+
+  if (roundState.movesRemaining === 0) {
+    roundState.status = "failed";
+    roundState.failReason = "moves";
+    stopCountdownTimer();
+    trace.active = false;
+    trace.path = [];
+    trace.keys.clear();
+    triggerFeedbackFlash("rgba(248, 113, 113, 1)", 0.25);
+    showHudMessage("Out of moves! Target area not reached.", "error", 0);
   }
 
   renderScene();
