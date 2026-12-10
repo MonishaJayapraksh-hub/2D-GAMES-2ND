@@ -939,6 +939,13 @@ function drawStatusHud(width, scale) {
   const textY = pillY + pillH / 2 + 0.5;
 
   measured.forEach((seg, index) => {
+    const isIndicator = index === 0 || index === 1;
+    const indicatorAlpha = isIndicator && roundState.status === "playing"
+      ? Math.max(0.12, 1 - fogState.density * 0.92)
+      : 1;
+
+    ctx.save();
+    ctx.globalAlpha = indicatorAlpha;
     ctx.font = `${fontSize}px Georgia, serif`;
     ctx.fillStyle = "#a9c0d8";
     ctx.fillText(seg.label, cursorX, textY);
@@ -948,6 +955,7 @@ function drawStatusHud(width, scale) {
     ctx.fillStyle = seg.color;
     ctx.fillText(seg.value, cursorX, textY);
     cursorX += seg.valueW;
+    ctx.restore();
 
     if (index < measured.length - 1) {
       ctx.font = `${fontSize}px Georgia, serif`;
@@ -956,6 +964,66 @@ function drawStatusHud(width, scale) {
       cursorX += sepWidth;
     }
   });
+
+  // Drifting fog veil rolling across the target/enclosed indicators
+  if (fogState.density > 0.02 && roundState.status === "playing") {
+    const veilWidth = Math.max(40, pillW * 0.68);
+    const shiftX = Math.sin(fogState.driftPhase * 0.9) * 14 * scale;
+    const veilGrad = ctx.createLinearGradient(pillX + shiftX, pillY, pillX + veilWidth + shiftX, pillY);
+    veilGrad.addColorStop(0, `rgba(195, 214, 232, ${(fogState.density * 0.55).toFixed(3)})`);
+    veilGrad.addColorStop(0.7, `rgba(180, 204, 224, ${(fogState.density * 0.42).toFixed(3)})`);
+    veilGrad.addColorStop(1, "rgba(180, 204, 224, 0)");
+    ctx.save();
+    buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
+    ctx.clip();
+    ctx.fillStyle = veilGrad;
+    ctx.fillRect(pillX, pillY, pillW, pillH);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Animates layered coastal fog banks drifting across the sea, grid, and indicators.
+ */
+function drawFogLayer(width, height, scale) {
+  if (fogState.density <= 0.01) {
+    return;
+  }
+
+  const density = fogState.density;
+  ctx.save();
+
+  // Overall ambient mist veil
+  const mist = ctx.createLinearGradient(0, 0, 0, height);
+  mist.addColorStop(0, `rgba(176, 198, 220, ${(density * 0.34).toFixed(3)})`);
+  mist.addColorStop(0.55, `rgba(165, 190, 214, ${(density * 0.26).toFixed(3)})`);
+  mist.addColorStop(1, `rgba(150, 178, 205, ${(density * 0.38).toFixed(3)})`);
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 0, width, height);
+
+  // Drifting horizontal fog banks across indicators and upper sea
+  const bands = [
+    { yRatio: 0.06, h: 44, speed: 1.1, phase: 0.0, alpha: 0.32 },
+    { yRatio: 0.24, h: 68, speed: -0.7, phase: 1.7, alpha: 0.24 },
+    { yRatio: 0.52, h: 86, speed: 0.85, phase: 3.1, alpha: 0.28 },
+    { yRatio: 0.74, h: 94, speed: -0.95, phase: 4.4, alpha: 0.30 }
+  ];
+
+  for (const band of bands) {
+    const centerY = height * band.yRatio + Math.sin(fogState.driftPhase * band.speed + band.phase) * 8 * scale;
+    const bandH = band.h * scale;
+    const xDrift = Math.sin(fogState.driftPhase * 0.6 * band.speed + band.phase) * width * 0.12;
+    const grad = ctx.createLinearGradient(0, centerY - bandH / 2, 0, centerY + bandH / 2);
+    const peakAlpha = (density * band.alpha).toFixed(3);
+    grad.addColorStop(0, "rgba(186, 208, 228, 0)");
+    grad.addColorStop(0.5, `rgba(196, 216, 236, ${peakAlpha})`);
+    grad.addColorStop(1, "rgba(186, 208, 228, 0)");
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(xDrift - width * 0.15, centerY - bandH / 2, width * 1.3, bandH);
+  }
 
   ctx.restore();
 }
@@ -1225,6 +1293,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawTracePath(grid);
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
+  drawFogLayer(width, height, scale);
   drawHudHint(width, height, scale);
   drawStatusHud(width, scale);
   drawHudMessage(width, scale);
