@@ -1174,6 +1174,16 @@ function resetFogState() {
 /**
  * Initializes or resets all puzzle state from a level definition object.
  */
+function resetTransientFeedback() {
+  effects.length = 0;
+  shakeIntensity = 0;
+  feedbackFlash.alpha = 0;
+  pointerState.activePointerId = null;
+  pointerState.dragging = false;
+  pointerState.lastCol = null;
+  pointerState.lastRow = null;
+}
+
 function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
   GRID_CONFIG.cols = level.cols;
   GRID_CONFIG.rows = level.rows;
@@ -1190,6 +1200,7 @@ function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
   trace.area = null;
   trace.path = [];
   trace.keys.clear();
+  resetTransientFeedback();
 
   roundState.levelIndex = levelIndex >= 0 ? levelIndex : 0;
   roundState.levelName = level.name;
@@ -1614,18 +1625,18 @@ function drawTitleOverlay(width, height, scale) {
   const titleSize = Math.max(24, Math.round(36 * scale));
   ctx.font = `bold ${titleSize}px Georgia, serif`;
   ctx.fillStyle = "#f4f7fb";
-  ctx.fillText("THE LIGHTHOUSE", width / 2, cardY + cardH * 0.21);
+  ctx.fillText("THE LIGHTHOUSE", width / 2, cardY + cardH * 0.21, cardW - 24);
 
   const subSize = Math.max(12, Math.round(14.5 * scale));
   ctx.font = `${subSize}px Georgia, serif`;
   ctx.fillStyle = "#fde68a";
-  ctx.fillText("Trace a closed grid loop matching the target area", width / 2, cardY + cardH * 0.36);
+  ctx.fillText("Trace a closed grid loop matching the target area", width / 2, cardY + cardH * 0.36, cardW - 24);
 
   const infoSize = Math.max(11, Math.round(13 * scale));
   ctx.font = `${infoSize}px Georgia, serif`;
   ctx.fillStyle = "#b8cbe0";
-  ctx.fillText("Finish before coastal fog hides the area indicators.", width / 2, cardY + cardH * 0.47);
-  ctx.fillText("Move: Arrows / WASD / Tap  •  Trace: Space  •  Cancel / Pause: Esc", width / 2, cardY + cardH * 0.58);
+  ctx.fillText("Finish before coastal fog hides the area indicators.", width / 2, cardY + cardH * 0.47, cardW - 24);
+  ctx.fillText("Move: Arrows / WASD / Tap  •  Trace: Space  •  Cancel / Pause: Esc", width / 2, cardY + cardH * 0.58, cardW - 24);
 
   const btnW = Math.round(170 * uiScale);
   const btnH = Math.max(36, Math.round(40 * uiScale));
@@ -1686,7 +1697,7 @@ function drawPauseOverlay(width, height, scale) {
 
   ctx.font = `${Math.max(11, Math.round(13 * scale))}px Georgia, serif`;
   ctx.fillStyle = "#b8cbe0";
-  ctx.fillText("Press Esc or P to resume  •  R to restart", width / 2, cardY + cardH * 0.45);
+  ctx.fillText("Press Esc or P to resume  •  R to restart", width / 2, cardY + cardH * 0.45, cardW - 24);
 
   const btnW = Math.round(132 * uiScale);
   const btnH = Math.max(34, Math.round(36 * uiScale));
@@ -1773,7 +1784,7 @@ function drawOutcomeOverlay(width, height, scale) {
     : outOfMoves
       ? `${roundState.levelName}: ran out of moves before matching ${roundState.targetArea} units`
       : `${roundState.levelName}: time expired before matching ${roundState.targetArea} units`;
-  ctx.fillText(detailText, width / 2, cardY + cardH * 0.44);
+  ctx.fillText(detailText, width / 2, cardY + cardH * 0.44, cardW - 24);
 
   const btnW = Math.round(146 * uiScale);
   const btnH = Math.max(34, Math.round(36 * uiScale));
@@ -1994,6 +2005,7 @@ function cancelTrace() {
   trace.area = null;
   trace.path = [];
   trace.keys.clear();
+  resetTransientFeedback();
   showHudMessage("Trace cancelled", "warning");
   renderScene();
   return true;
@@ -2154,6 +2166,7 @@ function showTitleScreen() {
   trace.area = null;
   trace.path = [];
   trace.keys.clear();
+  resetTransientFeedback();
   renderScene();
 }
 
@@ -2492,6 +2505,11 @@ function resizeCanvas() {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("resize", resizeCanvas);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && roundState.status === "playing") {
+    pauseGame();
+  }
+});
 canvas.addEventListener("pointerdown", handlePointerDown);
 canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerup", handlePointerUp);
