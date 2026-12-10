@@ -13,6 +13,17 @@ const player = {
   row: GRID_CONFIG.rows - 2
 };
 
+const KEY_DIRECTIONS = {
+  arrowup: { dCol: 0, dRow: -1 },
+  w: { dCol: 0, dRow: -1 },
+  arrowdown: { dCol: 0, dRow: 1 },
+  s: { dCol: 0, dRow: 1 },
+  arrowleft: { dCol: -1, dRow: 0 },
+  a: { dCol: -1, dRow: 0 },
+  arrowright: { dCol: 1, dRow: 0 },
+  d: { dCol: 1, dRow: 0 }
+};
+
 let viewportWidth = canvas.width || 960;
 let viewportHeight = canvas.height || 540;
 let sceneTime = 0;
@@ -417,6 +428,42 @@ function drawPlayerMarker(grid) {
   ctx.restore();
 }
 
+/**
+ * Moves the player marker by one cardinal grid cell if inside bounds, then redraws.
+ */
+function movePlayer(dCol, dRow) {
+  if (!Number.isInteger(dCol) || !Number.isInteger(dRow) || Math.abs(dCol) + Math.abs(dRow) !== 1) {
+    return false;
+  }
+
+  const grid = getGridLayout();
+  const nextCol = player.col + dCol;
+  const nextRow = player.row + dRow;
+
+  if (!isValidGridCell(nextCol, nextRow, grid)) {
+    return false;
+  }
+
+  player.col = nextCol;
+  player.row = nextRow;
+  renderScene();
+  return true;
+}
+
+function handleKeyDown(event) {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  const direction = KEY_DIRECTIONS[event.key.toLowerCase()];
+  if (!direction) {
+    return;
+  }
+
+  event.preventDefault();
+  movePlayer(direction.dCol, direction.dRow);
+}
+
 function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
@@ -448,6 +495,7 @@ function resizeCanvas() {
   renderScene(displayWidth, displayHeight);
 }
 
+window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("resize", resizeCanvas);
 
 if (typeof ResizeObserver === "function") {
