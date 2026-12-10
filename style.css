@@ -1,0 +1,31 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #070f1a;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.game-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#game-canvas {
+  display: block;
+  width: min(960px, 95vw);
+  height: auto;
+  border: 2px solid #1e324a;
+  border-radius: 6px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  background-color: #0b1829;
+}
