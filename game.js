@@ -13,6 +13,7 @@ const LEVELS = [
     durationSeconds: 60,
     fogDelaySeconds: 10,
     fogRampSeconds: 38,
+    fogMaxDensity: 0.78,
     refractionStrength: 0.30,
     obstacles: [
       [4, 1],
@@ -39,6 +40,7 @@ const LEVELS = [
     durationSeconds: 55,
     fogDelaySeconds: 8,
     fogRampSeconds: 34,
+    fogMaxDensity: 0.84,
     refractionStrength: 0.42,
     obstacles: [
       [1, 1],
@@ -65,7 +67,8 @@ const LEVELS = [
     moveLimit: 20,
     durationSeconds: 55,
     fogDelaySeconds: 7,
-    fogRampSeconds: 32,
+    fogRampSeconds: 30,
+    fogMaxDensity: 0.90,
     refractionStrength: 0.55,
     obstacles: [
       [0, 2],
@@ -94,7 +97,8 @@ const LEVELS = [
     moveLimit: 20,
     durationSeconds: 50,
     fogDelaySeconds: 6,
-    fogRampSeconds: 28,
+    fogRampSeconds: 26,
+    fogMaxDensity: 0.94,
     refractionStrength: 0.68,
     obstacles: [
       [1, 3],
@@ -123,7 +127,8 @@ const LEVELS = [
     moveLimit: 22,
     durationSeconds: 45,
     fogDelaySeconds: 5,
-    fogRampSeconds: 24,
+    fogRampSeconds: 22,
+    fogMaxDensity: 0.98,
     refractionStrength: 0.80,
     obstacles: [
       [1, 2],
@@ -201,7 +206,8 @@ const fogState = {
   maxDensity: 0.92,
   elapsedSeconds: 0,
   density: 0,
-  driftPhase: 0
+  driftPhase: 0,
+  warningShown: false
 };
 
 const refractionState = {
@@ -1116,12 +1122,18 @@ function updateFogState(dtSeconds) {
   const activeElapsed = Math.max(0, fogState.elapsedSeconds - fogState.delaySeconds);
   const progress = Math.min(1, activeElapsed / Math.max(1, fogState.rampSeconds));
   fogState.density = progress * fogState.maxDensity;
+
+  if (!fogState.warningShown && fogState.density >= 0.65 && !hudMessage.text) {
+    fogState.warningShown = true;
+    showHudMessage("Coastal fog is thickening — watch the indicators!", "warning", 2200);
+  }
 }
 
 function resetFogState() {
   fogState.elapsedSeconds = 0;
   fogState.density = 0;
   fogState.driftPhase = 0;
+  fogState.warningShown = false;
 }
 
 /**
@@ -1155,6 +1167,7 @@ function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
 
   fogState.delaySeconds = level.fogDelaySeconds;
   fogState.rampSeconds = level.fogRampSeconds;
+  fogState.maxDensity = level.fogMaxDensity || 0.92;
   refractionState.baseStrength = level.refractionStrength;
   resetFogState();
   clearHudMessage();
@@ -1227,6 +1240,12 @@ function drawStatusHud(width, scale) {
       label: "Moves: ",
       value: `${roundState.movesRemaining}`,
       color: lowMoves || roundState.failReason === "moves" ? "#fca5a5" : "#a5f3fc",
+      fadesInFog: false
+    },
+    {
+      label: "Fog: ",
+      value: `${Math.round(fogState.density * 100)}%`,
+      color: fogState.density >= 0.65 ? "#fde68a" : "#cbd5e1",
       fadesInFog: false
     },
     {
