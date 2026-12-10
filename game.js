@@ -22,6 +22,12 @@ const OBSTACLE_CELLS = [
   [10, 3]
 ];
 
+const TARGET_MARKERS = [
+  [9, 1],
+  [10, 2],
+  [11, 4]
+];
+
 const MIN_CLOSE_PATH_CELLS = 4;
 const TARGET_AREA = 4;
 const ROUND_DURATION_SECONDS = 60;
@@ -1066,6 +1072,86 @@ function drawRefractionBands(width, height, horizonY, scale) {
 }
 
 /**
+ * Computes optical refraction offset for far-side markers seen through coastal sea fog.
+ */
+function getRefractedMarkerOffset(centerX, centerY, width, scale) {
+  const farProgress = Math.max(0, (centerX / Math.max(1, width) - refractionState.farStartRatio) / (1 - refractionState.farStartRatio));
+  if (farProgress <= 0) {
+    return { dx: 0, dy: 0, ghostDx: 0, alpha: 1 };
+  }
+
+  const intensity = (refractionState.baseStrength + fogState.density * 0.85) * farProgress;
+  const dx = Math.sin(sceneTime * 2.4 + centerY * 0.045) * 7.5 * scale * intensity;
+  const dy = Math.cos(sceneTime * 1.7 + centerX * 0.03) * 3.0 * scale * intensity;
+  const ghostDx = Math.sin(sceneTime * 3.2 + centerY * 0.08) * 11 * scale * intensity;
+  const alpha = Math.max(0.22, 1 - fogState.density * 0.72 * farProgress);
+  return { dx, dy, ghostDx, alpha };
+}
+
+/**
+ * Draws far-side target beacon markers with sea-fog refraction distortion.
+ */
+function drawFarTargetMarkers(grid, width, scale) {
+  if (grid.cellSize <= 0) {
+    return;
+  }
+
+  ctx.save();
+
+  for (let i = 0; i < TARGET_MARKERS.length; i++) {
+    const [col, row] = TARGET_MARKERS[i];
+    if (!isValidGridCell(col, row, grid)) {
+      continue;
+    }
+
+    const { centerX, centerY, size } = gridToCanvas(col, row, grid);
+    const { dx, dy, ghostDx, alpha } = getRefractedMarkerOffset(centerX, centerY, width, scale);
+    const r = Math.max(3, size * 0.19);
+    const mx = centerX + dx;
+    const my = centerY + dy;
+
+    // Refracted ghost shimmer
+    if (Math.abs(ghostDx) > 0.5) {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.strokeStyle = "#93c5fd";
+      ctx.lineWidth = Math.max(1, size * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(mx + ghostDx, my - r);
+      ctx.lineTo(mx + ghostDx + r, my);
+      ctx.lineTo(mx + ghostDx, my + r);
+      ctx.lineTo(mx + ghostDx - r, my);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Main refracted target diamond marker
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(253, 224, 71, 0.25)";
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = Math.max(1.5, size * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r);
+    ctx.lineTo(mx + r, my);
+    ctx.lineTo(mx, my + r);
+    ctx.lineTo(mx - r, my);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(1.5, r * 0.28), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Draws a brief HUD toast message below the top status bar when active.
  */
 function drawHudMessage(width, scale) {
@@ -1328,6 +1414,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawRefractionBands(width, height, horizonY, scale);
   drawGrid(grid);
   drawObstacles(grid);
+  drawFarTargetMarkers(grid, width, scale);
   drawTracePath(grid);
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
