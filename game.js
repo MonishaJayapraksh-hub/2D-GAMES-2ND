@@ -1237,6 +1237,56 @@ function drawHudMessage(width, scale) {
 }
 
 /**
+ * Draws a clear centered win or fail overlay card with replay instructions.
+ */
+function drawOutcomeOverlay(width, height, scale) {
+  if (roundState.status !== "won" && roundState.status !== "timeout") {
+    return;
+  }
+
+  const isWin = roundState.status === "won";
+  const cardW = Math.min(width - 32, Math.round(420 * Math.max(0.85, scale)));
+  const cardH = Math.round(176 * Math.max(0.85, scale));
+  const cardX = Math.round((width - cardW) / 2);
+  const cardY = Math.round((height - cardH) / 2);
+
+  ctx.save();
+
+  ctx.fillStyle = "rgba(4, 10, 18, 0.58)";
+  ctx.fillRect(0, 0, width, height);
+
+  buildRoundedRectPath(cardX, cardY, cardW, cardH, 14);
+  ctx.fillStyle = "rgba(8, 18, 30, 0.94)";
+  ctx.fill();
+  ctx.strokeStyle = isWin ? "rgba(110, 231, 183, 0.85)" : "rgba(252, 165, 165, 0.85)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const titleSize = Math.max(20, Math.round(28 * scale));
+  ctx.font = `bold ${titleSize}px Georgia, serif`;
+  ctx.fillStyle = isWin ? "#6ee7b7" : "#fca5a5";
+  ctx.fillText(isWin ? "BEACON ALIGNED!" : "LOST IN THE FOG", width / 2, cardY + cardH * 0.28);
+
+  const bodySize = Math.max(12, Math.round(15 * scale));
+  ctx.font = `${bodySize}px Georgia, serif`;
+  ctx.fillStyle = "#dbeafe";
+  const detailText = isWin
+    ? `Matched target area ${roundState.targetArea} with ${formatTime(roundState.remainingSeconds)} left`
+    : `Time expired before matching target area ${roundState.targetArea}`;
+  ctx.fillText(detailText, width / 2, cardY + cardH * 0.54);
+
+  const actionSize = Math.max(12, Math.round(14 * scale));
+  ctx.font = `bold ${actionSize}px Georgia, serif`;
+  ctx.fillStyle = "#fde68a";
+  ctx.fillText("Press Enter or R to Play Again", width / 2, cardY + cardH * 0.78);
+
+  ctx.restore();
+}
+
+/**
  * Draws a compact HUD hint explaining how to start and cancel a trace.
  */
 function drawHudHint(width, height, scale) {
@@ -1428,6 +1478,14 @@ function handleKeyDown(event) {
     return;
   }
 
+  if (roundState.status !== "playing") {
+    if (event.key === "Enter" || event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      loadLevel(LEVEL_ONE);
+    }
+    return;
+  }
+
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
     startTrace();
@@ -1469,6 +1527,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawHudHint(width, height, scale);
   drawStatusHud(width, scale);
   drawHudMessage(width, scale);
+  drawOutcomeOverlay(width, height, scale);
 }
 
 function resizeCanvas() {
