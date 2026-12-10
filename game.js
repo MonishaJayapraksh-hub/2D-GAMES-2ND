@@ -590,6 +590,14 @@ function drawTracePath(grid) {
       }
     });
 
+    if (trace.closed) {
+      ctx.save();
+      ctx.closePath();
+      ctx.fillStyle = "rgba(110, 231, 183, 0.14)";
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.strokeStyle = trace.closed ? "rgba(110, 231, 183, 0.34)" : "rgba(94, 234, 212, 0.30)";
     ctx.lineWidth = Math.max(4, grid.cellSize * 0.22);
     ctx.stroke();
@@ -795,9 +803,13 @@ function drawHudMessage(width, scale) {
  * Draws a compact HUD hint explaining how to start and cancel a trace.
  */
 function drawHudHint(width, height, scale) {
-  const label = trace.active
-    ? `Tracing (${trace.path.length})  \u2022  Return to start to close  \u2022  Esc: Cancel`
-    : "Space: Start trace  \u2022  Esc: Cancel trace";
+  let label = "Space: Start trace  \u2022  Esc: Cancel trace";
+  if (trace.active) {
+    label = `Tracing (${trace.path.length})  \u2022  Return to start to close  \u2022  Esc: Cancel`;
+  } else if (trace.closed && trace.area !== null) {
+    const unitLabel = trace.area === 1 ? "grid unit" : "grid units";
+    label = `Enclosed area: ${trace.area} ${unitLabel}  \u2022  Space: Start trace  \u2022  Esc: Cancel`;
+  }
 
   const fontSize = Math.max(11, Math.round(13 * scale));
   const padX = Math.max(10, Math.round(14 * scale));
@@ -817,11 +829,15 @@ function drawHudHint(width, height, scale) {
 
   ctx.fillStyle = "rgba(6, 14, 24, 0.80)";
   ctx.fill();
-  ctx.strokeStyle = trace.active ? "rgba(94, 234, 212, 0.55)" : "rgba(186, 220, 250, 0.32)";
+  ctx.strokeStyle = trace.active
+    ? "rgba(94, 234, 212, 0.55)"
+    : trace.closed
+      ? "rgba(110, 231, 183, 0.55)"
+      : "rgba(186, 220, 250, 0.32)";
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.fillStyle = trace.active ? "#ccfbf1" : "#c8d9eb";
+  ctx.fillStyle = trace.active ? "#ccfbf1" : trace.closed ? "#d1fae5" : "#c8d9eb";
   ctx.fillText(label, width / 2, pillY + pillH / 2 + 0.5);
 
   ctx.restore();
@@ -922,7 +938,9 @@ function movePlayer(dCol, dRow) {
       trace.active = false;
       trace.closed = true;
       trace.area = enclosedArea;
-      showHudMessage("Boundary closed!", "success");
+
+      const unitLabel = enclosedArea === 1 ? "grid unit" : "grid units";
+      showHudMessage(`Boundary closed! Enclosed area: ${enclosedArea} ${unitLabel}`, "success");
       renderScene();
       return true;
     }
