@@ -48,6 +48,18 @@ const roundState = {
   timerId: null
 };
 
+const fogState = {
+  delaySeconds: 8,
+  rampSeconds: 38,
+  maxDensity: 0.92,
+  elapsedSeconds: 0,
+  density: 0,
+  driftPhase: 0
+};
+
+let animationFrameId = null;
+let lastFrameTimestamp = null;
+
 const hudMessage = {
   text: "",
   tone: "info",
@@ -810,6 +822,51 @@ function startCountdownTimer() {
   }, 1000);
 }
 
+/**
+ * Updates fog timer progression and drift phase based on elapsed frame delta seconds.
+ */
+function updateFogState(dtSeconds) {
+  fogState.driftPhase += dtSeconds * 0.6;
+
+  if (roundState.status !== "playing") {
+    return;
+  }
+
+  fogState.elapsedSeconds += dtSeconds;
+  const activeElapsed = Math.max(0, fogState.elapsedSeconds - fogState.delaySeconds);
+  const progress = Math.min(1, activeElapsed / Math.max(1, fogState.rampSeconds));
+  fogState.density = progress * fogState.maxDensity;
+}
+
+function resetFogState() {
+  fogState.elapsedSeconds = 0;
+  fogState.density = 0;
+  fogState.driftPhase = 0;
+}
+
+function stepAnimation(timestamp) {
+  if (lastFrameTimestamp === null) {
+    lastFrameTimestamp = timestamp;
+  }
+  const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTimestamp) / 1000));
+  lastFrameTimestamp = timestamp;
+
+  sceneTime += dt;
+  beaconAngle = Math.sin(sceneTime * 0.35) * 0.09;
+  updateFogState(dt);
+  renderScene();
+
+  animationFrameId = window.requestAnimationFrame(stepAnimation);
+}
+
+function startAnimationLoop() {
+  if (animationFrameId !== null) {
+    return;
+  }
+  lastFrameTimestamp = null;
+  animationFrameId = window.requestAnimationFrame(stepAnimation);
+}
+
 function getTopHudHeight(scale) {
   const fontSize = Math.max(11, Math.round(13 * scale));
   return Math.max(26, fontSize + Math.round(12 * scale));
@@ -1198,3 +1255,4 @@ if (typeof ResizeObserver === "function") {
 
 resizeCanvas();
 startCountdownTimer();
+startAnimationLoop();
