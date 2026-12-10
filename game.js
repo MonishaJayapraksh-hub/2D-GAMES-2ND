@@ -1,137 +1,258 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
-const WIDTH = canvas.width;
-const HEIGHT = canvas.height;
-const HORIZON_Y = HEIGHT * 0.72;
+const STARS = [
+  [0.08, 0.14, 1.3], [0.15, 0.28, 1.0], [0.24, 0.11, 1.5],
+  [0.33, 0.22, 1.1], [0.42, 0.09, 1.4], [0.51, 0.19, 1.2],
+  [0.60, 0.12, 1.6], [0.69, 0.26, 1.1], [0.76, 0.10, 1.3],
+  [0.88, 0.18, 1.4], [0.94, 0.30, 1.1], [0.38, 0.34, 1.0]
+];
 
-function drawSky() {
-  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-  sky.addColorStop(0, "#081220");
-  sky.addColorStop(0.6, "#11243d");
-  sky.addColorStop(1, "#1e3a56");
+function drawSky(width, horizonY, scale) {
+  const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+  sky.addColorStop(0, "#050c17");
+  sky.addColorStop(0.55, "#0d1f36");
+  sky.addColorStop(1, "#19334d");
 
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, WIDTH, HORIZON_Y);
+  ctx.fillRect(0, 0, width, horizonY);
 
   // Stars
-  const stars = [
-    [110, 70, 1.5], [220, 45, 1.2], [340, 95, 1.8],
-    [470, 55, 1.3], [590, 85, 1.6], [710, 40, 1.2],
-    [820, 110, 1.5], [890, 65, 1.8], [160, 145, 1.2]
-  ];
-  ctx.fillStyle = "#e6f0fa";
-  for (const [x, y, r] of stars) {
+  ctx.fillStyle = "rgba(230, 240, 255, 0.85)";
+  for (const [nx, ny, r] of STARS) {
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(nx * width, ny * horizonY, Math.max(0.8, r * scale), 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Moon
+  // Moon and soft halo
+  const moonX = width * 0.82;
+  const moonY = horizonY * 0.3;
+  const moonR = 24 * scale;
+
+  const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 3.5);
+  halo.addColorStop(0, "rgba(244, 232, 193, 0.28)");
+  halo.addColorStop(1, "rgba(244, 232, 193, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, moonR * 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = "#f4e8c1";
   ctx.beginPath();
-  ctx.arc(790, 115, 28, 0, Math.PI * 2);
+  ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+  ctx.fill();
+
+  return moonX;
+}
+
+function drawShoreline(width, horizonY, scale) {
+  // Far coastal ridge
+  ctx.fillStyle = "#102133";
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(0, horizonY - 14 * scale);
+  ctx.quadraticCurveTo(width * 0.18, horizonY - 34 * scale, width * 0.36, horizonY - 16 * scale);
+  ctx.quadraticCurveTo(width * 0.52, horizonY - 6 * scale, width * 0.68, horizonY - 22 * scale);
+  ctx.quadraticCurveTo(width * 0.85, horizonY - 36 * scale, width, horizonY - 12 * scale);
+  ctx.lineTo(width, horizonY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Closer dark shoreline silhouette
+  ctx.fillStyle = "#0b1826";
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(0, horizonY - 6 * scale);
+  ctx.quadraticCurveTo(width * 0.14, horizonY - 18 * scale, width * 0.30, horizonY - 8 * scale);
+  ctx.lineTo(width * 0.56, horizonY - 2 * scale);
+  ctx.quadraticCurveTo(width * 0.78, horizonY - 16 * scale, width, horizonY - 5 * scale);
+  ctx.lineTo(width, horizonY);
+  ctx.closePath();
   ctx.fill();
 }
 
-function drawSea() {
-  const sea = ctx.createLinearGradient(0, HORIZON_Y, 0, HEIGHT);
-  sea.addColorStop(0, "#0f2740");
-  sea.addColorStop(1, "#071320");
+function drawSea(width, height, horizonY, scale, moonX) {
+  const sea = ctx.createLinearGradient(0, horizonY, 0, height);
+  sea.addColorStop(0, "#0e263d");
+  sea.addColorStop(0.55, "#091b2e");
+  sea.addColorStop(1, "#040d17");
 
   ctx.fillStyle = sea;
-  ctx.fillRect(0, HORIZON_Y, WIDTH, HEIGHT - HORIZON_Y);
+  ctx.fillRect(0, horizonY, width, height - horizonY);
 
-  // Horizon highlight
-  ctx.fillStyle = "rgba(180, 215, 245, 0.2)";
-  ctx.fillRect(0, HORIZON_Y, WIDTH, 2);
+  // Subtle horizon line
+  ctx.fillStyle = "rgba(170, 210, 245, 0.18)";
+  ctx.fillRect(0, horizonY, width, Math.max(1, 1.5 * scale));
+
+  // Moonlight reflection on the water
+  const seaH = height - horizonY;
+  for (let i = 0; i < 9; i++) {
+    const t = (i + 0.5) / 9;
+    const y = horizonY + t * seaH * 0.88;
+    const w = (18 + i * 7) * scale;
+    const alpha = 0.22 * (1 - t * 0.7);
+    ctx.fillStyle = `rgba(244, 232, 193, ${alpha.toFixed(3)})`;
+    ctx.fillRect(moonX - w / 2, y, w, Math.max(1.5, 2.2 * scale));
+  }
+
+  // Gentle ocean wave highlights
+  const waves = [
+    [0.36, 0.22, 70], [0.58, 0.38, 95], [0.46, 0.62, 110],
+    [0.72, 0.76, 85], [0.62, 0.16, 55]
+  ];
+  ctx.fillStyle = "rgba(150, 195, 235, 0.12)";
+  for (const [nx, ny, len] of waves) {
+    ctx.fillRect(nx * width, horizonY + ny * seaH, len * scale, Math.max(1, 1.5 * scale));
+  }
 }
 
-function drawLighthouse() {
-  // Rocky cliff
-  ctx.fillStyle = "#16202b";
+function drawLighthouse(width, height, horizonY, scale) {
+  const baseX = width * 0.20;
+  const baseY = horizonY + 10 * scale;
+
+  // Rocky headland cliff
+  ctx.fillStyle = "#111b26";
   ctx.beginPath();
-  ctx.moveTo(90, HEIGHT);
-  ctx.lineTo(130, HORIZON_Y - 12);
-  ctx.lineTo(255, HORIZON_Y - 16);
-  ctx.lineTo(310, HEIGHT);
+  ctx.moveTo(baseX - 115 * scale, height);
+  ctx.lineTo(baseX - 75 * scale, baseY - 2 * scale);
+  ctx.lineTo(baseX - 25 * scale, baseY - 12 * scale);
+  ctx.lineTo(baseX + 50 * scale, baseY - 6 * scale);
+  ctx.lineTo(baseX + 120 * scale, height);
   ctx.closePath();
   ctx.fill();
 
-  const baseX = 195;
-  const baseY = HORIZON_Y - 14;
-  const towerHeight = 165;
-  const topY = baseY - towerHeight;
+  const towerH = 165 * scale;
+  const topY = baseY - towerH;
+  const lanternY = topY + 12 * scale;
 
-  // Light beam
-  const beam = ctx.createLinearGradient(baseX, topY, WIDTH, topY - 40);
-  beam.addColorStop(0, "rgba(255, 232, 150, 0.55)");
-  beam.addColorStop(1, "rgba(255, 232, 150, 0)");
+  // Outer glowing beam
+  const beamEndX = width + 40 * scale;
+  const outerBeam = ctx.createLinearGradient(baseX, lanternY, width, lanternY);
+  outerBeam.addColorStop(0, "rgba(255, 234, 156, 0.45)");
+  outerBeam.addColorStop(0.55, "rgba(255, 234, 156, 0.12)");
+  outerBeam.addColorStop(1, "rgba(255, 234, 156, 0)");
 
-  ctx.fillStyle = beam;
+  ctx.fillStyle = outerBeam;
   ctx.beginPath();
-  ctx.moveTo(baseX + 8, topY + 12);
-  ctx.lineTo(WIDTH, topY - 110);
-  ctx.lineTo(WIDTH, topY + 135);
+  ctx.moveTo(baseX + 6 * scale, lanternY);
+  ctx.lineTo(beamEndX, lanternY - 135 * scale);
+  ctx.lineTo(beamEndX, lanternY + 145 * scale);
   ctx.closePath();
   ctx.fill();
 
-  // Tower body (tapered trapezoid)
-  ctx.fillStyle = "#e8edf2";
+  // Inner brighter beam core
+  const innerBeam = ctx.createLinearGradient(baseX, lanternY, width * 0.9, lanternY);
+  innerBeam.addColorStop(0, "rgba(255, 245, 200, 0.55)");
+  innerBeam.addColorStop(0.6, "rgba(255, 245, 200, 0.08)");
+  innerBeam.addColorStop(1, "rgba(255, 245, 200, 0)");
+
+  ctx.fillStyle = innerBeam;
   ctx.beginPath();
-  ctx.moveTo(baseX - 24, baseY);
-  ctx.lineTo(baseX - 15, topY + 26);
-  ctx.lineTo(baseX + 15, topY + 26);
-  ctx.lineTo(baseX + 24, baseY);
+  ctx.moveTo(baseX + 6 * scale, lanternY);
+  ctx.lineTo(beamEndX, lanternY - 58 * scale);
+  ctx.lineTo(beamEndX, lanternY + 62 * scale);
   ctx.closePath();
   ctx.fill();
 
-  // Red stripes
+  // Lantern radial glow
+  const lanternGlow = ctx.createRadialGradient(baseX, lanternY, 4 * scale, baseX, lanternY, 64 * scale);
+  lanternGlow.addColorStop(0, "rgba(255, 242, 185, 0.75)");
+  lanternGlow.addColorStop(0.4, "rgba(255, 224, 130, 0.25)");
+  lanternGlow.addColorStop(1, "rgba(255, 224, 130, 0)");
+  ctx.fillStyle = lanternGlow;
+  ctx.beginPath();
+  ctx.arc(baseX, lanternY, 64 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tapered tower body
+  const bottomHalfW = 24 * scale;
+  const topHalfW = 14 * scale;
+  const deckY = topY + 24 * scale;
+
+  ctx.fillStyle = "#e4ebf2";
+  ctx.beginPath();
+  ctx.moveTo(baseX - bottomHalfW, baseY);
+  ctx.lineTo(baseX - topHalfW, deckY);
+  ctx.lineTo(baseX + topHalfW, deckY);
+  ctx.lineTo(baseX + bottomHalfW, baseY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Red stripe band
+  const stripeBottomY = baseY - towerH * 0.30;
+  const stripeTopY = baseY - towerH * 0.54;
+  const stripeBottomHW = bottomHalfW - (bottomHalfW - topHalfW) * 0.30;
+  const stripeTopHW = bottomHalfW - (bottomHalfW - topHalfW) * 0.54;
+
   ctx.fillStyle = "#c0392b";
   ctx.beginPath();
-  ctx.moveTo(baseX - 21, baseY - 45);
-  ctx.lineTo(baseX - 18, baseY - 82);
-  ctx.lineTo(baseX + 18, baseY - 82);
-  ctx.lineTo(baseX + 21, baseY - 45);
+  ctx.moveTo(baseX - stripeBottomHW, stripeBottomY);
+  ctx.lineTo(baseX - stripeTopHW, stripeTopY);
+  ctx.lineTo(baseX + stripeTopHW, stripeTopY);
+  ctx.lineTo(baseX + stripeBottomHW, stripeBottomY);
   ctx.closePath();
   ctx.fill();
 
   // Gallery deck
-  ctx.fillStyle = "#22303f";
-  ctx.fillRect(baseX - 20, topY + 22, 40, 6);
+  ctx.fillStyle = "#1f2d3d";
+  ctx.fillRect(baseX - 19 * scale, deckY - 4 * scale, 38 * scale, 6 * scale);
 
-  // Lantern room glow
-  ctx.fillStyle = "#ffe58f";
-  ctx.fillRect(baseX - 11, topY + 4, 22, 18);
+  // Lantern room glass
+  ctx.fillStyle = "#fff1a8";
+  ctx.fillRect(baseX - 10 * scale, topY + 4 * scale, 20 * scale, 16 * scale);
 
   // Roof dome
-  ctx.fillStyle = "#22303f";
+  ctx.fillStyle = "#1f2d3d";
   ctx.beginPath();
-  ctx.moveTo(baseX - 15, topY + 4);
-  ctx.lineTo(baseX, topY - 12);
-  ctx.lineTo(baseX + 15, topY + 4);
+  ctx.moveTo(baseX - 14 * scale, topY + 4 * scale);
+  ctx.lineTo(baseX, topY - 12 * scale);
+  ctx.lineTo(baseX + 14 * scale, topY + 4 * scale);
   ctx.closePath();
   ctx.fill();
 }
 
-function drawTitle() {
+function drawTitle(width, height, scale) {
   ctx.textAlign = "center";
 
   ctx.fillStyle = "#f4f7fb";
-  ctx.font = "bold 52px Georgia, serif";
-  ctx.fillText("THE LIGHTHOUSE", WIDTH * 0.56, HEIGHT * 0.42);
+  ctx.font = `bold ${Math.round(46 * scale)}px Georgia, serif`;
+  ctx.fillText("THE LIGHTHOUSE", width * 0.56, height * 0.36);
 
   ctx.fillStyle = "#b8cbe0";
-  ctx.font = "20px Georgia, serif";
-  ctx.fillText("Press Enter or Click to Begin", WIDTH * 0.56, HEIGHT * 0.51);
+  ctx.font = `${Math.round(18 * scale)}px Georgia, serif`;
+  ctx.fillText("Press Enter or Click to Begin", width * 0.56, height * 0.44);
 }
 
-function renderTitleScreen() {
-  ctx.clearRect(0, 0, WIDTH, HEIGHT);
-  drawSky();
-  drawSea();
-  drawLighthouse();
-  drawTitle();
+function renderScene(width, height) {
+  const horizonY = height * 0.68;
+  const scale = Math.min(width / 960, height / 540);
+
+  ctx.clearRect(0, 0, width, height);
+  const moonX = drawSky(width, horizonY, scale);
+  drawShoreline(width, horizonY, scale);
+  drawSea(width, height, horizonY, scale, moonX);
+  drawLighthouse(width, height, horizonY, scale);
+  drawTitle(width, height, scale);
 }
 
-renderTitleScreen();
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const displayWidth = rect.width > 0 ? Math.round(rect.width) : 960;
+  const displayHeight = rect.height > 0 ? Math.round(rect.height) : 540;
+
+  canvas.width = displayWidth * dpr;
+  canvas.height = displayHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  renderScene(displayWidth, displayHeight);
+}
+
+window.addEventListener("resize", resizeCanvas);
+
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(resizeCanvas).observe(canvas);
+}
+
+resizeCanvas();
