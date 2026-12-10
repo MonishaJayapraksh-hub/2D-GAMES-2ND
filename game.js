@@ -1,31 +1,140 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
-const LEVEL_ONE = {
-  id: 1,
-  name: "Harbor Cove",
-  cols: 12,
-  rows: 7,
-  startCell: { col: 6, row: 5 },
-  targetArea: 4,
-  durationSeconds: 60,
-  fogDelaySeconds: 8,
-  fogRampSeconds: 38,
-  refractionStrength: 0.35,
-  obstacles: [
-    [4, 1],
-    [2, 5],
-    [4, 4],
-    [7, 4],
-    [8, 5],
-    [10, 3]
-  ],
-  targetMarkers: [
-    [9, 1],
-    [10, 2],
-    [11, 4]
-  ]
-};
+const LEVELS = [
+  {
+    id: 1,
+    name: "Harbor Cove",
+    cols: 12,
+    rows: 7,
+    startCell: { col: 6, row: 5 },
+    targetArea: 4,
+    durationSeconds: 60,
+    fogDelaySeconds: 10,
+    fogRampSeconds: 38,
+    refractionStrength: 0.30,
+    obstacles: [
+      [4, 1],
+      [2, 5],
+      [4, 4],
+      [7, 4],
+      [8, 5],
+      [10, 3]
+    ],
+    targetMarkers: [
+      [9, 1],
+      [10, 2],
+      [11, 4]
+    ]
+  },
+  {
+    id: 2,
+    name: "Reef Watch",
+    cols: 12,
+    rows: 7,
+    startCell: { col: 3, row: 3 },
+    targetArea: 6,
+    durationSeconds: 55,
+    fogDelaySeconds: 8,
+    fogRampSeconds: 34,
+    refractionStrength: 0.42,
+    obstacles: [
+      [1, 1],
+      [5, 2],
+      [6, 4],
+      [2, 5],
+      [9, 1],
+      [10, 4]
+    ],
+    targetMarkers: [
+      [8, 2],
+      [9, 3],
+      [11, 2]
+    ]
+  },
+  {
+    id: 3,
+    name: "Siren Channel",
+    cols: 12,
+    rows: 7,
+    startCell: { col: 2, row: 4 },
+    targetArea: 5,
+    durationSeconds: 55,
+    fogDelaySeconds: 7,
+    fogRampSeconds: 32,
+    refractionStrength: 0.55,
+    obstacles: [
+      [0, 2],
+      [3, 2],
+      [5, 1],
+      [5, 5],
+      [8, 3],
+      [10, 5]
+    ],
+    targetMarkers: [
+      [8, 1],
+      [9, 4],
+      [11, 2]
+    ]
+  },
+  {
+    id: 4,
+    name: "Beacon Point",
+    cols: 12,
+    rows: 7,
+    startCell: { col: 5, row: 5 },
+    targetArea: 8,
+    durationSeconds: 50,
+    fogDelaySeconds: 6,
+    fogRampSeconds: 28,
+    refractionStrength: 0.68,
+    obstacles: [
+      [1, 3],
+      [3, 1],
+      [6, 2],
+      [8, 4],
+      [9, 5],
+      [10, 1]
+    ],
+    targetMarkers: [
+      [8, 1],
+      [9, 3],
+      [11, 4]
+    ]
+  },
+  {
+    id: 5,
+    name: "Storm Headland",
+    cols: 12,
+    rows: 7,
+    startCell: { col: 4, row: 5 },
+    targetArea: 9,
+    durationSeconds: 45,
+    fogDelaySeconds: 5,
+    fogRampSeconds: 24,
+    refractionStrength: 0.80,
+    obstacles: [
+      [1, 2],
+      [2, 5],
+      [5, 3],
+      [7, 1],
+      [8, 4],
+      [10, 2]
+    ],
+    targetMarkers: [
+      [8, 2],
+      [9, 5],
+      [11, 3]
+    ]
+  }
+];
+
+const LEVEL_ONE = LEVELS[0];
+
+function getLevelByIndex(index) {
+  const safeIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+  return LEVELS[safeIndex];
+}
 
 const GRID_CONFIG = {
   cols: LEVEL_ONE.cols,
