@@ -4,6 +4,7 @@ const ctx = canvas.getContext("2d");
 let viewportWidth = canvas.width || 960;
 let viewportHeight = canvas.height || 540;
 let sceneTime = 0;
+let beaconAngle = 0;
 
 const STARS = [
   [0.08, 0.14, 1.3], [0.15, 0.28, 1.0], [0.24, 0.11, 1.5],
@@ -122,7 +123,7 @@ function drawSea(width, height, horizonY, scale, moonX, time = sceneTime) {
   });
 }
 
-function drawLighthouse(width, height, horizonY, scale) {
+function drawLighthouse(width, height, horizonY, scale, sweepAngle = beaconAngle) {
   const baseX = width * 0.20;
   const baseY = horizonY + 10 * scale;
 
@@ -140,10 +141,12 @@ function drawLighthouse(width, height, horizonY, scale) {
   const towerH = 165 * scale;
   const topY = baseY - towerH;
   const lanternY = topY + 12 * scale;
+  const beamRange = width * 1.05;
+  const beamEndX = baseX + Math.cos(sweepAngle) * beamRange;
+  const beamEndY = lanternY + Math.sin(sweepAngle) * beamRange;
 
   // Outer glowing beam
-  const beamEndX = width + 40 * scale;
-  const outerBeam = ctx.createLinearGradient(baseX, lanternY, width, lanternY);
+  const outerBeam = ctx.createLinearGradient(baseX, lanternY, beamEndX, beamEndY);
   outerBeam.addColorStop(0, "rgba(255, 234, 156, 0.45)");
   outerBeam.addColorStop(0.55, "rgba(255, 234, 156, 0.12)");
   outerBeam.addColorStop(1, "rgba(255, 234, 156, 0)");
@@ -151,13 +154,13 @@ function drawLighthouse(width, height, horizonY, scale) {
   ctx.fillStyle = outerBeam;
   ctx.beginPath();
   ctx.moveTo(baseX + 6 * scale, lanternY);
-  ctx.lineTo(beamEndX, lanternY - 135 * scale);
-  ctx.lineTo(beamEndX, lanternY + 145 * scale);
+  ctx.lineTo(beamEndX, beamEndY - 135 * scale);
+  ctx.lineTo(beamEndX, beamEndY + 145 * scale);
   ctx.closePath();
   ctx.fill();
 
   // Inner brighter beam core
-  const innerBeam = ctx.createLinearGradient(baseX, lanternY, width * 0.9, lanternY);
+  const innerBeam = ctx.createLinearGradient(baseX, lanternY, baseX + (beamEndX - baseX) * 0.9, beamEndY);
   innerBeam.addColorStop(0, "rgba(255, 245, 200, 0.55)");
   innerBeam.addColorStop(0.6, "rgba(255, 245, 200, 0.08)");
   innerBeam.addColorStop(1, "rgba(255, 245, 200, 0)");
@@ -165,8 +168,8 @@ function drawLighthouse(width, height, horizonY, scale) {
   ctx.fillStyle = innerBeam;
   ctx.beginPath();
   ctx.moveTo(baseX + 6 * scale, lanternY);
-  ctx.lineTo(beamEndX, lanternY - 58 * scale);
-  ctx.lineTo(beamEndX, lanternY + 62 * scale);
+  ctx.lineTo(beamEndX, beamEndY - 58 * scale);
+  ctx.lineTo(beamEndX, beamEndY + 62 * scale);
   ctx.closePath();
   ctx.fill();
 
@@ -180,12 +183,17 @@ function drawLighthouse(width, height, horizonY, scale) {
   ctx.arc(baseX, lanternY, 64 * scale, 0, Math.PI * 2);
   ctx.fill();
 
-  // Tapered tower body
+  // Tapered tower body with subtle side shading
   const bottomHalfW = 24 * scale;
   const topHalfW = 14 * scale;
   const deckY = topY + 24 * scale;
 
-  ctx.fillStyle = "#e4ebf2";
+  const towerGrad = ctx.createLinearGradient(baseX - bottomHalfW, baseY, baseX + bottomHalfW, baseY);
+  towerGrad.addColorStop(0, "#bac8d6");
+  towerGrad.addColorStop(0.45, "#e4ebf2");
+  towerGrad.addColorStop(1, "#f7fbff");
+
+  ctx.fillStyle = towerGrad;
   ctx.beginPath();
   ctx.moveTo(baseX - bottomHalfW, baseY);
   ctx.lineTo(baseX - topHalfW, deckY);
@@ -209,13 +217,17 @@ function drawLighthouse(width, height, horizonY, scale) {
   ctx.closePath();
   ctx.fill();
 
-  // Gallery deck
+  // Gallery deck and railing posts
   ctx.fillStyle = "#1f2d3d";
   ctx.fillRect(baseX - 19 * scale, deckY - 4 * scale, 38 * scale, 6 * scale);
+  ctx.fillRect(baseX - 18 * scale, deckY - 9 * scale, 36 * scale, 1.5 * scale);
 
-  // Lantern room glass
+  // Lantern room glass and frame bars
   ctx.fillStyle = "#fff1a8";
   ctx.fillRect(baseX - 10 * scale, topY + 4 * scale, 20 * scale, 16 * scale);
+  ctx.fillStyle = "#1f2d3d";
+  ctx.fillRect(baseX - 4 * scale, topY + 4 * scale, 1.5 * scale, 16 * scale);
+  ctx.fillRect(baseX + 2.5 * scale, topY + 4 * scale, 1.5 * scale, 16 * scale);
 
   // Roof dome
   ctx.fillStyle = "#1f2d3d";
