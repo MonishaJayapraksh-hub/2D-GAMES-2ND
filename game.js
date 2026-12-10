@@ -98,6 +98,8 @@ const pointerState = {
   lastRow: null
 };
 
+let uiButtons = [];
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -1297,35 +1299,64 @@ function drawOutcomeOverlay(width, height, scale) {
  * Draws a compact HUD hint explaining how to start and cancel a trace.
  */
 function drawHudHint(width, height, scale) {
-  let label = "Space: Start trace  \u2022  Esc: Cancel trace";
+  let label = "Move: Arrows/WASD/Tap  \u2022  Space: Trace  \u2022  Esc: Cancel";
   if (roundState.status === "won") {
     label = `Target matched! (${roundState.currentArea} / ${roundState.targetArea} grid units)`;
   } else if (roundState.status === "timeout") {
     label = "Time's up! Countdown reached 00:00";
   } else if (trace.active) {
-    label = `Tracing (${trace.path.length})  \u2022  Return to start to close  \u2022  Esc: Cancel`;
+    label = `Tracing (${trace.path.length})  \u2022  Return to start or tap Close  \u2022  Esc: Cancel`;
   } else if (trace.closed && trace.area !== null) {
     const unitLabel = trace.area === 1 ? "grid unit" : "grid units";
-    label = `Last trace: ${trace.area} ${unitLabel}  \u2022  Space: Start trace  \u2022  Esc: Cancel`;
+    label = `Last trace: ${trace.area} ${unitLabel}  \u2022  Space/Tap: New trace`;
   }
 
-  const fontSize = Math.max(11, Math.round(13 * scale));
+  const fontSize = Math.max(11, Math.round(12.5 * scale));
   const padX = Math.max(10, Math.round(14 * scale));
-  const pillH = Math.max(22, fontSize + Math.round(10 * scale));
+  const pillH = Math.max(24, fontSize + Math.round(10 * scale));
+  const bottomY = Math.round(height - pillH - Math.max(6, 8 * scale));
+
+  uiButtons = [];
 
   ctx.save();
   ctx.font = `${fontSize}px Georgia, serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const pillW = Math.ceil(ctx.measureText(label).width) + padX * 2;
-  const pillX = Math.round((width - pillW) / 2);
-  const pillY = Math.round(height - pillH - Math.max(6, 8 * scale));
+  const canShowTouchButtons = roundState.status === "playing" && width >= 460;
+  const actionSpecs = [];
+  if (canShowTouchButtons) {
+    if (!trace.active) {
+      actionSpecs.push({ id: "start-trace", label: "Trace", tone: "teal" });
+    } else {
+      const startCell = trace.path[0];
+      const adjacentToStart =
+        startCell &&
+        Math.abs(player.col - startCell.col) + Math.abs(player.row - startCell.row) === 1 &&
+        trace.path.length >= MIN_CLOSE_PATH_CELLS;
+      if (adjacentToStart) {
+        actionSpecs.push({ id: "close-trace", label: "Close Loop", tone: "gold" });
+      }
+      actionSpecs.push({ id: "cancel-trace", label: "Cancel", tone: "warn" });
+    }
+  }
+
+  const hintW = Math.ceil(ctx.measureText(label).width) + padX * 2;
+  const gap = Math.round(8 * scale);
+  const btnFont = `bold ${fontSize}px Georgia, serif`;
+  ctx.font = btnFont;
+  const measuredBtns = actionSpecs.map((btn) => ({
+    ...btn,
+    w: Math.max(Math.round(58 * scale), Math.ceil(ctx.measureText(btn.label).width) + padX * 1.4)
+  }));
+  const btnsTotalW = measuredBtns.reduce((sum, b) => sum + b.w + gap, 0);
+  const totalRowW = hintW + btnsTotalW;
+  let startX = Math.round((width - totalRowW) / 2);
+
+  // Draw help pill
   const radius = Math.min(8, pillH / 2);
-
-  buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
-
-  ctx.fillStyle = "rgba(6, 14, 24, 0.80)";
+  buildRoundedRectPath(startX, bottomY, hintW, pillH, radius);
+  ctx.fillStyle = "rgba(6, 14, 24, 0.82)";
   ctx.fill();
   ctx.strokeStyle = trace.active
     ? "rgba(94, 234, 212, 0.55)"
@@ -1335,8 +1366,37 @@ function drawHudHint(width, height, scale) {
   ctx.lineWidth = 1;
   ctx.stroke();
 
+  ctx.font = `${fontSize}px Georgia, serif`;
   ctx.fillStyle = trace.active ? "#ccfbf1" : trace.closed ? "#d1fae5" : "#c8d9eb";
-  ctx.fillText(label, width / 2, pillY + pillH / 2 + 0.5);
+  ctx.fillText(label, startX + hintW / 2, bottomY + pillH / 2 + 0.5);
+
+  let btnX = startX + hintW + gap;
+  for (const btn of measuredBtns) {
+    buildRoundedRectPath(btnX, bottomY, btn.w, pillH, radius);
+    ctx.fillStyle = btn.tone === "gold"
+      ? "rgba(62, 48, 14, 0.90)"
+      : btn.tone === "warn"
+        ? "rgba(56, 20, 26, 0.90)"
+        : "rgba(12, 48, 44, 0.90)";
+    ctx.fill();
+    ctx.strokeStyle = btn.tone === "gold"
+      ? "#fde68a"
+      : btn.tone === "warn"
+        ? "#fca5a5"
+        : "#5eead4";
+    ctx.stroke();
+
+    ctx.font = btnFont;
+    ctx.fillStyle = btn.tone === "gold"
+      ? "#fef3c7"
+      : btn.tone === "warn"
+        ? "#fee2e2"
+        : "#ccfbf1";
+    ctx.fillText(btn.label, btnX + btn.w / 2, bottomY + pillH / 2 + 0.5);
+
+    uiButtons.push({ id: btn.id, x: btnX, y: bottomY, w: btn.w, h: pillH });
+    btnX += btn.w + gap;
+  }
 
   ctx.restore();
 }
@@ -1544,6 +1604,31 @@ function interactWithGridCell(targetCol, targetRow) {
   return false;
 }
 
+function hitTestUiButton(x, y) {
+  for (const btn of uiButtons) {
+    if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
+      return btn.id;
+    }
+  }
+  return null;
+}
+
+function handleUiButtonAction(buttonId) {
+  if (buttonId === "start-trace") {
+    return startTrace();
+  }
+  if (buttonId === "cancel-trace") {
+    return cancelTrace();
+  }
+  if (buttonId === "close-trace") {
+    const startCell = trace.path[0];
+    if (trace.active && startCell) {
+      return movePlayer(startCell.col - player.col, startCell.row - player.row);
+    }
+  }
+  return false;
+}
+
 function handlePointerDown(event) {
   if (event.button !== undefined && event.button !== 0 && event.pointerType === "mouse") {
     return;
@@ -1557,6 +1642,12 @@ function handlePointerDown(event) {
   }
 
   const { x, y } = getCanvasPoint(event);
+  const hitButtonId = hitTestUiButton(x, y);
+  if (hitButtonId) {
+    handleUiButtonAction(hitButtonId);
+    return;
+  }
+
   const cell = canvasToGrid(x, y);
   if (!cell) {
     return;
