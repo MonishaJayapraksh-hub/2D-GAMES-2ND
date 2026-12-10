@@ -24,6 +24,7 @@ const OBSTACLE_CELLS = [
 
 const MIN_CLOSE_PATH_CELLS = 4;
 const TARGET_AREA = 4;
+const ROUND_DURATION_SECONDS = 60;
 
 function cellKey(col, row) {
   return `${col},${row}`;
@@ -41,7 +42,10 @@ const trace = {
 
 const roundState = {
   targetArea: TARGET_AREA,
-  currentArea: 0
+  currentArea: 0,
+  remainingSeconds: ROUND_DURATION_SECONDS,
+  status: "playing",
+  timerId: null
 };
 
 const hudMessage = {
@@ -769,6 +773,43 @@ function showHudMessage(text, tone = "info", durationMs = 2400) {
   }
 }
 
+function formatTime(totalSeconds) {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function stopCountdownTimer() {
+  if (roundState.timerId !== null) {
+    clearInterval(roundState.timerId);
+    roundState.timerId = null;
+  }
+}
+
+function startCountdownTimer() {
+  stopCountdownTimer();
+  roundState.timerId = setInterval(() => {
+    if (roundState.status !== "playing") {
+      stopCountdownTimer();
+      return;
+    }
+
+    roundState.remainingSeconds = Math.max(0, roundState.remainingSeconds - 1);
+
+    if (roundState.remainingSeconds === 0) {
+      stopCountdownTimer();
+      roundState.status = "timeout";
+      trace.active = false;
+      trace.path = [];
+      trace.keys.clear();
+      showHudMessage("Time's up! Target area not reached.", "error", 0);
+    }
+
+    renderScene();
+  }, 1000);
+}
+
 function getTopHudHeight(scale) {
   const fontSize = Math.max(11, Math.round(13 * scale));
   return Math.max(26, fontSize + Math.round(12 * scale));
@@ -785,6 +826,7 @@ function drawStatusHud(width, scale) {
   const radius = Math.min(9, pillH / 2);
 
   const areaMatched = roundState.currentArea === roundState.targetArea;
+  const lowTime = roundState.remainingSeconds <= 10;
   const segments = [
     {
       label: "Target Area: ",
@@ -795,6 +837,11 @@ function drawStatusHud(width, scale) {
       label: "Enclosed Area: ",
       value: `${roundState.currentArea}`,
       color: areaMatched ? "#6ee7b7" : "#f4f7fb"
+    },
+    {
+      label: "Time: ",
+      value: formatTime(roundState.remainingSeconds),
+      color: lowTime || roundState.status === "timeout" ? "#fca5a5" : "#93c5fd"
     }
   ];
 
@@ -823,7 +870,11 @@ function drawStatusHud(width, scale) {
   buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
   ctx.fillStyle = "rgba(6, 14, 24, 0.86)";
   ctx.fill();
-  ctx.strokeStyle = areaMatched ? "rgba(110, 231, 183, 0.65)" : "rgba(186, 220, 250, 0.42)";
+  ctx.strokeStyle = roundState.status === "won"
+    ? "rgba(110, 231, 183, 0.65)"
+    : roundState.status === "timeout"
+      ? "rgba(252, 165, 165, 0.65)"
+      : "rgba(186, 220, 250, 0.42)";
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -894,11 +945,15 @@ function drawHudMessage(width, scale) {
  */
 function drawHudHint(width, height, scale) {
   let label = "Space: Start trace  \u2022  Esc: Cancel trace";
-  if (trace.active) {
+  if (roundState.status === "won") {
+    label = `Target matched! (${roundState.currentArea} / ${roundState.targetArea} grid units)`;
+  } else if (roundState.status === "timeout") {
+    label = "Time's up! Countdown reached 00:00";
+  } else if (trace.active) {
     label = `Tracing (${trace.path.length})  \u2022  Return to start to close  \u2022  Esc: Cancel`;
   } else if (trace.closed && trace.area !== null) {
     const unitLabel = trace.area === 1 ? "grid unit" : "grid units";
-    label = `Enclosed area: ${trace.area} ${unitLabel}  \u2022  Space: Start trace  \u2022  Esc: Cancel`;
+    label = `Last trace: ${trace.area} ${unitLabel}  \u2022  Space: Start trace  \u2022  Esc: Cancel`;
   }
 
   const fontSize = Math.max(11, Math.round(13 * scale));
@@ -937,7 +992,7 @@ function drawHudHint(width, height, scale) {
  * Starts boundary tracing from the player's current grid cell.
  */
 function startTrace() {
-  if (trace.active) {
+  if (roundState.status !== "playing" || trace.active) {
     return false;
   }
 
@@ -960,7 +1015,7 @@ function startTrace() {
  * Cancels the active boundary trace and clears the visible path.
  */
 function cancelTrace() {
-  if (!trace.active) {
+  if (roundState.status !== "playing" || !trace.active) {
     return false;
   }
 
@@ -978,6 +1033,10 @@ function cancelTrace() {
  * Moves the player marker by one cardinal grid cell if valid and unblocked, then redraws.
  */
 function movePlayer(dCol, dRow) {
+  if (roundState.status !== "playing") {
+    return false;
+  }
+
   if (!Number.isInteger(dCol) || !Number.isInteger(dRow) || Math.abs(dCol) + Math.abs(dRow) !== 1) {
     return false;
   }
@@ -1031,12 +1090,20 @@ function movePlayer(dCol, dRow) {
       roundState.currentArea = enclosedArea;
 
       const unitLabel = enclosedArea === 1 ? "grid unit" : "grid units";
-      showHudMessage(
-        enclosedArea === roundState.targetArea
-          ? `Target matched! Enclosed area: ${enclosedArea} ${unitLabel}`
-          : `Boundary closed! Area: ${enclosedArea} ${unitLabel} (Target: ${roundState.targetArea})`,
-        "success"
-      );
+      if (enclosedArea === roundState.targetArea) {
+        roundState.status = "won";
+        stopCountdownTimer();
+        showHudMessage(
+          `Target matched! Enclosed area: ${enclosedArea} ${unitLabel}`,
+          "success",
+          0
+        );
+      } else {
+        showHudMessage(
+          `Boundary closed! Area: ${enclosedArea} ${unitLabel} (Target: ${roundState.targetArea})`,
+          "success"
+        );
+      }
       renderScene();
       return true;
     }
@@ -1130,3 +1197,4 @@ if (typeof ResizeObserver === "function") {
 }
 
 resizeCanvas();
+startCountdownTimer();
