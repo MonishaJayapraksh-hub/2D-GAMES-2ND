@@ -23,6 +23,7 @@ const OBSTACLE_CELLS = [
 ];
 
 const MIN_CLOSE_PATH_CELLS = 4;
+const TARGET_AREA = 4;
 
 function cellKey(col, row) {
   return `${col},${row}`;
@@ -36,6 +37,11 @@ const trace = {
   area: null,
   path: [],
   keys: new Set()
+};
+
+const roundState = {
+  targetArea: TARGET_AREA,
+  currentArea: 0
 };
 
 const hudMessage = {
@@ -763,8 +769,91 @@ function showHudMessage(text, tone = "info", durationMs = 2400) {
   }
 }
 
+function getTopHudHeight(scale) {
+  const fontSize = Math.max(11, Math.round(13 * scale));
+  return Math.max(26, fontSize + Math.round(12 * scale));
+}
+
 /**
- * Draws a brief HUD toast message at the top center when active.
+ * Draws the top HUD bar showing target area and current enclosed area.
+ */
+function drawStatusHud(width, scale) {
+  const fontSize = Math.max(11, Math.round(13 * scale));
+  const padX = Math.max(12, Math.round(16 * scale));
+  const pillH = getTopHudHeight(scale);
+  const pillY = Math.round(Math.max(8, 10 * scale));
+  const radius = Math.min(9, pillH / 2);
+
+  const areaMatched = roundState.currentArea === roundState.targetArea;
+  const segments = [
+    {
+      label: "Target Area: ",
+      value: `${roundState.targetArea}`,
+      color: "#fde68a"
+    },
+    {
+      label: "Enclosed Area: ",
+      value: `${roundState.currentArea}`,
+      color: areaMatched ? "#6ee7b7" : "#f4f7fb"
+    }
+  ];
+
+  const separator = "   |   ";
+
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  ctx.font = `${fontSize}px Georgia, serif`;
+  const sepWidth = ctx.measureText(separator).width;
+
+  let contentWidth = 0;
+  const measured = segments.map((seg, index) => {
+    ctx.font = `${fontSize}px Georgia, serif`;
+    const labelW = ctx.measureText(seg.label).width;
+    ctx.font = `bold ${fontSize}px Georgia, serif`;
+    const valueW = ctx.measureText(seg.value).width;
+    contentWidth += labelW + valueW + (index < segments.length - 1 ? sepWidth : 0);
+    return { ...seg, labelW, valueW };
+  });
+
+  const pillW = Math.ceil(contentWidth) + padX * 2;
+  const pillX = Math.round((width - pillW) / 2);
+
+  buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
+  ctx.fillStyle = "rgba(6, 14, 24, 0.86)";
+  ctx.fill();
+  ctx.strokeStyle = areaMatched ? "rgba(110, 231, 183, 0.65)" : "rgba(186, 220, 250, 0.42)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  let cursorX = pillX + padX;
+  const textY = pillY + pillH / 2 + 0.5;
+
+  measured.forEach((seg, index) => {
+    ctx.font = `${fontSize}px Georgia, serif`;
+    ctx.fillStyle = "#a9c0d8";
+    ctx.fillText(seg.label, cursorX, textY);
+    cursorX += seg.labelW;
+
+    ctx.font = `bold ${fontSize}px Georgia, serif`;
+    ctx.fillStyle = seg.color;
+    ctx.fillText(seg.value, cursorX, textY);
+    cursorX += seg.valueW;
+
+    if (index < measured.length - 1) {
+      ctx.font = `${fontSize}px Georgia, serif`;
+      ctx.fillStyle = "rgba(169, 192, 216, 0.45)";
+      ctx.fillText(separator, cursorX, textY);
+      cursorX += sepWidth;
+    }
+  });
+
+  ctx.restore();
+}
+
+/**
+ * Draws a brief HUD toast message below the top status bar when active.
  */
 function drawHudMessage(width, scale) {
   if (!hudMessage.text) {
@@ -783,7 +872,8 @@ function drawHudMessage(width, scale) {
 
   const pillW = Math.ceil(ctx.measureText(hudMessage.text).width) + padX * 2;
   const pillX = Math.round((width - pillW) / 2);
-  const pillY = Math.round(Math.max(8, 10 * scale));
+  const topHudBottom = Math.round(Math.max(8, 10 * scale)) + getTopHudHeight(scale);
+  const pillY = topHudBottom + Math.round(Math.max(6, 6 * scale));
   const radius = Math.min(8, pillH / 2);
 
   buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
@@ -938,9 +1028,15 @@ function movePlayer(dCol, dRow) {
       trace.active = false;
       trace.closed = true;
       trace.area = enclosedArea;
+      roundState.currentArea = enclosedArea;
 
       const unitLabel = enclosedArea === 1 ? "grid unit" : "grid units";
-      showHudMessage(`Boundary closed! Enclosed area: ${enclosedArea} ${unitLabel}`, "success");
+      showHudMessage(
+        enclosedArea === roundState.targetArea
+          ? `Target matched! Enclosed area: ${enclosedArea} ${unitLabel}`
+          : `Boundary closed! Area: ${enclosedArea} ${unitLabel} (Target: ${roundState.targetArea})`,
+        "success"
+      );
       renderScene();
       return true;
     }
@@ -1006,6 +1102,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
   drawHudHint(width, height, scale);
+  drawStatusHud(width, scale);
   drawHudMessage(width, scale);
 }
 
