@@ -13,6 +13,21 @@ const player = {
   row: GRID_CONFIG.rows - 2
 };
 
+const OBSTACLE_CELLS = [
+  [4, 1],
+  [2, 5],
+  [4, 4],
+  [7, 4],
+  [8, 5],
+  [10, 3]
+];
+
+function cellKey(col, row) {
+  return `${col},${row}`;
+}
+
+const obstacleKeySet = new Set(OBSTACLE_CELLS.map(([col, row]) => cellKey(col, row)));
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -338,6 +353,13 @@ function canvasToGrid(x, y, grid = getGridLayout()) {
 }
 
 /**
+ * Returns true if (col, row) is occupied by an obstacle cell.
+ */
+function isObstacleCell(col, row) {
+  return obstacleKeySet.has(cellKey(col, row));
+}
+
+/**
  * Draws evenly spaced puzzle grid lines and an outer boundary over the scene.
  */
 function drawGrid(grid) {
@@ -368,6 +390,51 @@ function drawGrid(grid) {
   // Outer grid boundary
   ctx.strokeStyle = "rgba(205, 232, 255, 0.42)";
   ctx.strokeRect(originX + 0.5, originY + 0.5, gridWidth, gridHeight);
+
+  ctx.restore();
+}
+
+/**
+ * Draws obstacle cells clearly inside their grid squares.
+ */
+function drawObstacles(grid) {
+  if (grid.cellSize <= 0) {
+    return;
+  }
+
+  ctx.save();
+
+  for (const [col, row] of OBSTACLE_CELLS) {
+    if (!isValidGridCell(col, row, grid)) {
+      continue;
+    }
+
+    const { x, y, size } = gridToCanvas(col, row, grid);
+    const inset = Math.max(2, Math.round(size * 0.12));
+    const blockSize = Math.max(2, size - inset * 2);
+    const bx = x + inset;
+    const by = y + inset;
+
+    // Solid dark slate tile
+    ctx.fillStyle = "rgba(20, 34, 52, 0.9)";
+    ctx.fillRect(bx, by, blockSize, blockSize);
+
+    // Crisp outer border
+    ctx.strokeStyle = "rgba(154, 198, 238, 0.85)";
+    ctx.lineWidth = Math.max(1.5, size * 0.03);
+    ctx.strokeRect(bx, by, blockSize, blockSize);
+
+    // Inner diagonal cross to distinguish blocked cells
+    const crossInset = Math.max(3, Math.round(blockSize * 0.22));
+    ctx.strokeStyle = "rgba(154, 198, 238, 0.4)";
+    ctx.lineWidth = Math.max(1, size * 0.025);
+    ctx.beginPath();
+    ctx.moveTo(bx + crossInset, by + crossInset);
+    ctx.lineTo(bx + blockSize - crossInset, by + blockSize - crossInset);
+    ctx.moveTo(bx + blockSize - crossInset, by + crossInset);
+    ctx.lineTo(bx + crossInset, by + blockSize - crossInset);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -475,6 +542,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawSea(width, height, horizonY, scale, moonX);
   drawLighthouse(width, height, horizonY, scale);
   drawGrid(grid);
+  drawObstacles(grid);
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
 }
