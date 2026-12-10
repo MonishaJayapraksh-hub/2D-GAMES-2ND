@@ -57,6 +57,12 @@ const fogState = {
   driftPhase: 0
 };
 
+const refractionState = {
+  baseStrength: 0.35,
+  farStartRatio: 0.52,
+  bandCount: 7
+};
+
 let animationFrameId = null;
 let lastFrameTimestamp = null;
 
@@ -1029,6 +1035,37 @@ function drawFogLayer(width, height, scale) {
 }
 
 /**
+ * Draws shimmering sea-fog refraction bands across the far coastal water and mist.
+ */
+function drawRefractionBands(width, height, horizonY, scale) {
+  const startX = width * refractionState.farStartRatio;
+  const bandSpanW = width - startX;
+  const seaH = height - horizonY;
+  const intensity = refractionState.baseStrength + fogState.density * 0.65;
+
+  ctx.save();
+
+  for (let i = 0; i < refractionState.bandCount; i++) {
+    const t = (i + 0.5) / refractionState.bandCount;
+    const bandY = horizonY - 26 * scale + t * (seaH * 0.72 + 26 * scale);
+    const bandH = (4 + (i % 3) * 2.5) * scale;
+    const waveX = Math.sin(sceneTime * 1.9 + i * 1.35) * 18 * scale * intensity;
+    const alpha = Math.min(0.24, (0.06 + fogState.density * 0.14) * (1 - t * 0.35));
+
+    const bandGrad = ctx.createLinearGradient(startX + waveX, bandY, width, bandY);
+    bandGrad.addColorStop(0, "rgba(180, 224, 250, 0)");
+    bandGrad.addColorStop(0.35, `rgba(210, 236, 255, ${alpha.toFixed(3)})`);
+    bandGrad.addColorStop(0.75, `rgba(255, 240, 195, ${(alpha * 0.85).toFixed(3)})`);
+    bandGrad.addColorStop(1, "rgba(180, 224, 250, 0)");
+
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(startX + waveX, bandY, bandSpanW - waveX, bandH);
+  }
+
+  ctx.restore();
+}
+
+/**
  * Draws a brief HUD toast message below the top status bar when active.
  */
 function drawHudMessage(width, scale) {
@@ -1288,6 +1325,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawShoreline(width, horizonY, scale);
   drawSea(width, height, horizonY, scale, moonX);
   drawLighthouse(width, height, horizonY, scale);
+  drawRefractionBands(width, height, horizonY, scale);
   drawGrid(grid);
   drawObstacles(grid);
   drawTracePath(grid);
