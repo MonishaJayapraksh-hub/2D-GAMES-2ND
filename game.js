@@ -100,6 +100,9 @@ const pointerState = {
 
 let uiButtons = [];
 
+const effects = [];
+let shakeIntensity = 0;
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -696,6 +699,81 @@ function drawTracePath(grid) {
   ctx.restore();
 }
 
+function spawnCellRipple(col, row, color = "rgba(94, 234, 212, 0.9)") {
+  effects.push({
+    type: "ripple",
+    col,
+    row,
+    color,
+    age: 0,
+    duration: 0.42
+  });
+}
+
+function spawnCollisionEffect(col, row) {
+  effects.push({
+    type: "collision",
+    col,
+    row,
+    age: 0,
+    duration: 0.38
+  });
+  shakeIntensity = 4.5;
+}
+
+function updateEffects(dt) {
+  if (shakeIntensity > 0) {
+    shakeIntensity = Math.max(0, shakeIntensity - dt * 22);
+  }
+
+  for (let i = effects.length - 1; i >= 0; i--) {
+    effects[i].age += dt;
+    if (effects[i].age >= effects[i].duration) {
+      effects.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Draws active trace ripples and collision highlights on grid cells.
+ */
+function drawEffects(grid) {
+  if (effects.length === 0 || grid.cellSize <= 0) {
+    return;
+  }
+
+  ctx.save();
+  for (const fx of effects) {
+    if (!isValidGridCell(fx.col, fx.row, grid)) {
+      continue;
+    }
+    const progress = Math.min(1, fx.age / fx.duration);
+    const alpha = 1 - progress;
+    const { x, y, centerX, centerY, size } = gridToCanvas(fx.col, fx.row, grid);
+
+    if (fx.type === "ripple") {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = Math.max(1.5, size * 0.045);
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, size * (0.18 + progress * 0.36), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (fx.type === "collision") {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.fillStyle = "rgba(248, 113, 113, 0.45)";
+      ctx.fillRect(x + 2, y + 2, Math.max(0, size - 4), Math.max(0, size - 4));
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, Math.max(0, size - 4), Math.max(0, size - 4));
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 function drawTitle(width, height, scale) {
   ctx.textAlign = "center";
 
@@ -923,6 +1001,7 @@ function stepAnimation(timestamp) {
   sceneTime += dt;
   beaconAngle = Math.sin(sceneTime * 0.35) * 0.09;
   updateFogState(dt);
+  updateEffects(dt);
   renderScene();
 
   animationFrameId = window.requestAnimationFrame(stepAnimation);
@@ -1420,6 +1499,7 @@ function startTrace() {
   trace.area = null;
   trace.path = [{ col: player.col, row: player.row }];
   trace.keys = new Set([cellKey(player.col, player.row)]);
+  spawnCellRipple(player.col, player.row, "rgba(153, 246, 228, 0.95)");
   renderScene();
   return true;
 }
@@ -1459,10 +1539,12 @@ function movePlayer(dCol, dRow) {
   const nextRow = player.row + dRow;
 
   if (!isValidGridCell(nextCol, nextRow, grid)) {
+    spawnCollisionEffect(player.col, player.row);
     return false;
   }
 
   if (isObstacleCell(nextCol, nextRow)) {
+    spawnCollisionEffect(nextCol, nextRow);
     if (trace.active) {
       showHudMessage("Invalid path: cannot cross obstacles", "error");
       renderScene();
@@ -1477,12 +1559,14 @@ function movePlayer(dCol, dRow) {
 
     if (isReturningToStart) {
       if (trace.path.length < MIN_CLOSE_PATH_CELLS) {
+        spawnCollisionEffect(nextCol, nextRow);
         showHudMessage("Invalid path: too short to enclose an area", "error");
         renderScene();
         return false;
       }
 
       if (isSelfIntersectingPath(trace.path)) {
+        spawnCollisionEffect(nextCol, nextRow);
         showHudMessage("Invalid path: cannot self-intersect", "error");
         renderScene();
         return false;
@@ -1490,6 +1574,7 @@ function movePlayer(dCol, dRow) {
 
       const enclosedArea = calculatePolygonArea(trace.path);
       if (enclosedArea <= 0) {
+        spawnCollisionEffect(nextCol, nextRow);
         showHudMessage("Invalid path: encloses zero area", "error");
         renderScene();
         return false;
@@ -1501,6 +1586,7 @@ function movePlayer(dCol, dRow) {
       trace.closed = true;
       trace.area = enclosedArea;
       roundState.currentArea = enclosedArea;
+      spawnCellRipple(nextCol, nextRow, "rgba(253, 230, 138, 0.95)");
 
       const unitLabel = enclosedArea === 1 ? "grid unit" : "grid units";
       if (enclosedArea === roundState.targetArea) {
@@ -1522,6 +1608,7 @@ function movePlayer(dCol, dRow) {
     }
 
     if (isTraceCell(nextCol, nextRow)) {
+      spawnCollisionEffect(nextCol, nextRow);
       showHudMessage("Invalid path: cannot self-intersect or revisit cells", "error");
       renderScene();
       return false;
@@ -1534,6 +1621,7 @@ function movePlayer(dCol, dRow) {
   if (trace.active) {
     trace.path.push({ col: nextCol, row: nextRow });
     trace.keys.add(cellKey(nextCol, nextRow));
+    spawnCellRipple(nextCol, nextRow, "rgba(94, 234, 212, 0.9)");
   }
 
   renderScene();
@@ -1711,8 +1799,13 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
   const grid = getGridLayout(width, height);
+  const shakeX = shakeIntensity > 0 ? Math.sin(sceneTime * 55) * shakeIntensity : 0;
 
   ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  if (shakeX !== 0) {
+    ctx.translate(shakeX, 0);
+  }
   const moonX = drawSky(width, horizonY, scale);
   drawShoreline(width, horizonY, scale);
   drawSea(width, height, horizonY, scale, moonX);
@@ -1722,8 +1815,10 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawObstacles(grid);
   drawFarTargetMarkers(grid, width, scale);
   drawTracePath(grid);
+  drawEffects(grid);
   drawPlayerMarker(grid);
   drawFogLayer(width, height, scale);
+  ctx.restore();
   drawHudHint(width, height, scale);
   drawStatusHud(width, scale);
   drawHudMessage(width, scale);
