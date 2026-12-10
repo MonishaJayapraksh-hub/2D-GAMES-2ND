@@ -1433,6 +1433,76 @@ function drawTitleOverlay(width, height, scale) {
 }
 
 /**
+ * Draws a centered pause menu overlay with Resume and Restart buttons.
+ */
+function drawPauseOverlay(width, height, scale) {
+  if (roundState.status !== "paused") {
+    return;
+  }
+
+  const uiScale = Math.max(0.85, scale);
+  const cardW = Math.min(width - 28, Math.round(380 * uiScale));
+  const cardH = Math.round(200 * uiScale);
+  const cardX = Math.round((width - cardW) / 2);
+  const cardY = Math.round((height - cardH) / 2);
+
+  ctx.save();
+
+  ctx.fillStyle = "rgba(4, 10, 18, 0.58)";
+  ctx.fillRect(0, 0, width, height);
+
+  buildRoundedRectPath(cardX, cardY, cardW, cardH, 14);
+  ctx.fillStyle = "rgba(8, 18, 30, 0.94)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(186, 220, 250, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.font = `bold ${Math.max(20, Math.round(28 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#f4f7fb";
+  ctx.fillText("PAUSED", width / 2, cardY + cardH * 0.25);
+
+  ctx.font = `${Math.max(11, Math.round(13 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#b8cbe0";
+  ctx.fillText("Press Esc or P to resume  •  R to restart", width / 2, cardY + cardH * 0.45);
+
+  const btnW = Math.round(132 * uiScale);
+  const btnH = Math.max(34, Math.round(36 * uiScale));
+  const gap = Math.round(14 * uiScale);
+  const startX = Math.round(width / 2 - btnW - gap / 2);
+  const btnY = Math.round(cardY + cardH * 0.64);
+  const radius = Math.min(9, btnH / 2);
+
+  // Resume button
+  buildRoundedRectPath(startX, btnY, btnW, btnH, radius);
+  ctx.fillStyle = "rgba(15, 58, 52, 0.95)";
+  ctx.fill();
+  ctx.strokeStyle = "#5eead4";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.font = `bold ${Math.max(12, Math.round(14 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#ecfeff";
+  ctx.fillText("Resume", startX + btnW / 2, btnY + btnH / 2 + 0.5);
+  uiButtons.push({ id: "resume-game", x: startX, y: btnY, w: btnW, h: btnH });
+
+  // Restart button
+  const restartX = startX + btnW + gap;
+  buildRoundedRectPath(restartX, btnY, btnW, btnH, radius);
+  ctx.fillStyle = "rgba(42, 31, 12, 0.92)";
+  ctx.fill();
+  ctx.strokeStyle = "#fde68a";
+  ctx.stroke();
+  ctx.fillStyle = "#fef3c7";
+  ctx.fillText("Restart", restartX + btnW / 2, btnY + btnH / 2 + 0.5);
+  uiButtons.push({ id: "restart-level", x: restartX, y: btnY, w: btnW, h: btnH });
+
+  ctx.restore();
+}
+
+/**
  * Draws a clear centered win or fail overlay card with replay instructions.
  */
 function drawOutcomeOverlay(width, height, scale) {
@@ -1524,6 +1594,8 @@ function drawHudHint(width, height, scale) {
       }
       actionSpecs.push({ id: "cancel-trace", label: "Cancel", tone: "warn" });
     }
+    actionSpecs.push({ id: "pause-game", label: "Pause", tone: "teal" });
+    actionSpecs.push({ id: "restart-level", label: "Restart", tone: "gold" });
   }
 
   const hintW = Math.ceil(ctx.measureText(label).width) + padX * 2;
@@ -1755,6 +1827,40 @@ function showTitleScreen() {
   renderScene();
 }
 
+function pauseGame() {
+  if (roundState.status !== "playing") {
+    return false;
+  }
+  stopCountdownTimer();
+  roundState.status = "paused";
+  if (liveStatusEl) {
+    liveStatusEl.textContent = "Game paused.";
+  }
+  renderScene();
+  return true;
+}
+
+function resumeGame() {
+  if (roundState.status !== "paused") {
+    return false;
+  }
+  roundState.status = "playing";
+  startCountdownTimer();
+  if (liveStatusEl) {
+    liveStatusEl.textContent = "Game resumed.";
+  }
+  renderScene();
+  return true;
+}
+
+function restartLevel() {
+  loadLevel(LEVEL_ONE);
+  if (liveStatusEl) {
+    liveStatusEl.textContent = `Restarted ${roundState.levelName}.`;
+  }
+  return true;
+}
+
 function handleKeyDown(event) {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
@@ -1768,11 +1874,36 @@ function handleKeyDown(event) {
     return;
   }
 
+  if (roundState.status === "paused") {
+    const lower = event.key.toLowerCase();
+    if (event.key === "Escape" || lower === "p") {
+      event.preventDefault();
+      resumeGame();
+    } else if (lower === "r") {
+      event.preventDefault();
+      restartLevel();
+    }
+    return;
+  }
+
   if (roundState.status !== "playing") {
     if (event.key === "Enter" || event.key.toLowerCase() === "r") {
       event.preventDefault();
-      startGame();
+      restartLevel();
     }
+    return;
+  }
+
+  const lowerKey = event.key.toLowerCase();
+  if (lowerKey === "p") {
+    event.preventDefault();
+    pauseGame();
+    return;
+  }
+
+  if (lowerKey === "r") {
+    event.preventDefault();
+    restartLevel();
     return;
   }
 
@@ -1784,11 +1915,15 @@ function handleKeyDown(event) {
 
   if (event.key === "Escape") {
     event.preventDefault();
-    cancelTrace();
+    if (trace.active) {
+      cancelTrace();
+    } else {
+      pauseGame();
+    }
     return;
   }
 
-  const direction = KEY_DIRECTIONS[event.key.toLowerCase()];
+  const direction = KEY_DIRECTIONS[lowerKey];
   if (!direction) {
     return;
   }
@@ -1841,6 +1976,15 @@ function handleUiButtonAction(buttonId) {
     startGame();
     return true;
   }
+  if (buttonId === "pause-game") {
+    return pauseGame();
+  }
+  if (buttonId === "resume-game") {
+    return resumeGame();
+  }
+  if (buttonId === "restart-level") {
+    return restartLevel();
+  }
   if (buttonId === "start-trace") {
     return startTrace();
   }
@@ -1868,15 +2012,19 @@ function handlePointerDown(event) {
     return;
   }
 
-  if (roundState.status !== "playing") {
-    startGame();
-    return;
-  }
-
   const { x, y } = getCanvasPoint(event);
   const hitButtonId = hitTestUiButton(x, y);
   if (hitButtonId) {
     handleUiButtonAction(hitButtonId);
+    return;
+  }
+
+  if (roundState.status === "paused") {
+    return;
+  }
+
+  if (roundState.status !== "playing") {
+    restartLevel();
     return;
   }
 
@@ -1972,6 +2120,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
     drawHudMessage(width, scale);
     drawFeedbackFlash(width, height);
     drawOutcomeOverlay(width, height, scale);
+    drawPauseOverlay(width, height, scale);
   }
 }
 
