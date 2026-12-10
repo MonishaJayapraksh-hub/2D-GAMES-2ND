@@ -63,7 +63,7 @@ const roundState = {
   targetArea: LEVEL_ONE.targetArea,
   currentArea: 0,
   remainingSeconds: LEVEL_ONE.durationSeconds,
-  status: "playing",
+  status: "title",
   timerId: null
 };
 
@@ -1364,6 +1364,75 @@ function drawHudMessage(width, scale) {
 }
 
 /**
+ * Draws a centered title screen with puzzle instructions and a Start button.
+ */
+function drawTitleOverlay(width, height, scale) {
+  if (roundState.status !== "title") {
+    return;
+  }
+
+  const uiScale = Math.max(0.85, scale);
+  const cardW = Math.min(width - 28, Math.round(520 * uiScale));
+  const cardH = Math.min(height - 28, Math.round(270 * uiScale));
+  const cardX = Math.round((width - cardW) / 2);
+  const cardY = Math.round((height - cardH) / 2);
+
+  ctx.save();
+
+  ctx.fillStyle = "rgba(4, 10, 18, 0.45)";
+  ctx.fillRect(0, 0, width, height);
+
+  buildRoundedRectPath(cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "rgba(7, 16, 28, 0.90)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(186, 220, 250, 0.48)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const titleSize = Math.max(24, Math.round(36 * scale));
+  ctx.font = `bold ${titleSize}px Georgia, serif`;
+  ctx.fillStyle = "#f4f7fb";
+  ctx.fillText("THE LIGHTHOUSE", width / 2, cardY + cardH * 0.21);
+
+  const subSize = Math.max(12, Math.round(14.5 * scale));
+  ctx.font = `${subSize}px Georgia, serif`;
+  ctx.fillStyle = "#fde68a";
+  ctx.fillText("Trace a closed grid loop matching the target area", width / 2, cardY + cardH * 0.36);
+
+  const infoSize = Math.max(11, Math.round(13 * scale));
+  ctx.font = `${infoSize}px Georgia, serif`;
+  ctx.fillStyle = "#b8cbe0";
+  ctx.fillText("Finish before coastal fog hides the area indicators.", width / 2, cardY + cardH * 0.47);
+  ctx.fillText("Move: Arrows / WASD / Tap  •  Trace: Space  •  Cancel / Pause: Esc", width / 2, cardY + cardH * 0.58);
+
+  const btnW = Math.round(170 * uiScale);
+  const btnH = Math.max(36, Math.round(40 * uiScale));
+  const btnX = Math.round((width - btnW) / 2);
+  const btnY = Math.round(cardY + cardH * 0.72);
+
+  buildRoundedRectPath(btnX, btnY, btnW, btnH, Math.min(10, btnH / 2));
+  ctx.fillStyle = "rgba(15, 58, 52, 0.95)";
+  ctx.fill();
+  ctx.strokeStyle = "#5eead4";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.font = `bold ${Math.max(13, Math.round(15 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#ecfeff";
+  ctx.fillText("Start Game", width / 2, btnY + btnH / 2 + 0.5);
+  uiButtons.push({ id: "start-game", x: btnX, y: btnY, w: btnW, h: btnH });
+
+  ctx.font = `${Math.max(11, Math.round(12 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#93b0cc";
+  ctx.fillText("Press Enter, Space, or Click to Begin", width / 2, cardY + cardH * 0.92);
+
+  ctx.restore();
+}
+
+/**
  * Draws a clear centered win or fail overlay card with replay instructions.
  */
 function drawOutcomeOverlay(width, height, scale) {
@@ -1433,8 +1502,6 @@ function drawHudHint(width, height, scale) {
   const padX = Math.max(10, Math.round(14 * scale));
   const pillH = Math.max(24, fontSize + Math.round(10 * scale));
   const bottomY = Math.round(height - pillH - Math.max(6, 8 * scale));
-
-  uiButtons = [];
 
   ctx.save();
   ctx.font = `${fontSize}px Georgia, serif`;
@@ -1668,15 +1735,43 @@ function movePlayer(dCol, dRow) {
   return true;
 }
 
+function startGame() {
+  loadLevel(LEVEL_ONE);
+  if (liveStatusEl) {
+    liveStatusEl.textContent = `Started ${roundState.levelName}. Target area: ${roundState.targetArea}.`;
+  }
+}
+
+function showTitleScreen() {
+  stopCountdownTimer();
+  clearHudMessage();
+  roundState.status = "title";
+  resetFogState();
+  trace.active = false;
+  trace.closed = false;
+  trace.area = null;
+  trace.path = [];
+  trace.keys.clear();
+  renderScene();
+}
+
 function handleKeyDown(event) {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  if (roundState.status === "title") {
+    if (event.key === "Enter" || event.code === "Space" || event.key === " ") {
+      event.preventDefault();
+      startGame();
+    }
     return;
   }
 
   if (roundState.status !== "playing") {
     if (event.key === "Enter" || event.key.toLowerCase() === "r") {
       event.preventDefault();
-      loadLevel(LEVEL_ONE);
+      startGame();
     }
     return;
   }
@@ -1742,6 +1837,10 @@ function hitTestUiButton(x, y) {
 }
 
 function handleUiButtonAction(buttonId) {
+  if (buttonId === "start-game") {
+    startGame();
+    return true;
+  }
   if (buttonId === "start-trace") {
     return startTrace();
   }
@@ -1764,8 +1863,13 @@ function handlePointerDown(event) {
 
   canvas.focus({ preventScroll: true });
 
+  if (roundState.status === "title") {
+    startGame();
+    return;
+  }
+
   if (roundState.status !== "playing") {
-    loadLevel(LEVEL_ONE);
+    startGame();
     return;
   }
 
@@ -1859,11 +1963,16 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawPlayerMarker(grid);
   drawFogLayer(width, height, scale);
   ctx.restore();
-  drawHudHint(width, height, scale);
-  drawStatusHud(width, scale);
-  drawHudMessage(width, scale);
-  drawFeedbackFlash(width, height);
-  drawOutcomeOverlay(width, height, scale);
+  uiButtons = [];
+  if (roundState.status === "title") {
+    drawTitleOverlay(width, height, scale);
+  } else {
+    drawHudHint(width, height, scale);
+    drawStatusHud(width, scale);
+    drawHudMessage(width, scale);
+    drawFeedbackFlash(width, height);
+    drawOutcomeOverlay(width, height, scale);
+  }
 }
 
 function resizeCanvas() {
@@ -1894,5 +2003,5 @@ if (typeof ResizeObserver === "function") {
 }
 
 resizeCanvas();
-loadLevel(LEVEL_ONE);
+showTitleScreen();
 startAnimationLoop();
