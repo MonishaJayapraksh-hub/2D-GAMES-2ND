@@ -2,15 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lighthouse</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="The Lighthouse — trace closed grid boundaries around a coastal lighthouse to match the target area before fog obscures the indicators.">
+  <title>The Lighthouse — Area Puzzle</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="game-container">
-    <canvas id="game-canvas" width="960" height="540">
+  <main class="game-container" aria-label="The Lighthouse puzzle game">
+    <canvas
+      id="game-canvas"
+      width="960"
+      height="540"
+      tabindex="0"
+      aria-label="The Lighthouse game canvas. Use arrow keys, WASD, pointer, or touch to move, Space to trace, Escape to cancel or pause."
+    >
       Your browser does not support the HTML5 canvas element.
     </canvas>
+    <p id="game-status-live" class="sr-only" aria-live="polite"></p>
   </main>
 
   <script src="game.js" defer></script>
