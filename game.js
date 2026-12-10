@@ -1,42 +1,54 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
-const GRID_CONFIG = {
+const LEVEL_ONE = {
+  id: 1,
+  name: "Harbor Cove",
   cols: 12,
   rows: 7,
+  startCell: { col: 6, row: 5 },
+  targetArea: 4,
+  durationSeconds: 60,
+  fogDelaySeconds: 8,
+  fogRampSeconds: 38,
+  refractionStrength: 0.35,
+  obstacles: [
+    [4, 1],
+    [2, 5],
+    [4, 4],
+    [7, 4],
+    [8, 5],
+    [10, 3]
+  ],
+  targetMarkers: [
+    [9, 1],
+    [10, 2],
+    [11, 4]
+  ]
+};
+
+const GRID_CONFIG = {
+  cols: LEVEL_ONE.cols,
+  rows: LEVEL_ONE.rows,
   paddingRatio: 0.05,
   minPadding: 16
 };
 
 const player = {
-  col: Math.floor(GRID_CONFIG.cols / 2),
-  row: GRID_CONFIG.rows - 2
+  col: LEVEL_ONE.startCell.col,
+  row: LEVEL_ONE.startCell.row
 };
 
-const OBSTACLE_CELLS = [
-  [4, 1],
-  [2, 5],
-  [4, 4],
-  [7, 4],
-  [8, 5],
-  [10, 3]
-];
-
-const TARGET_MARKERS = [
-  [9, 1],
-  [10, 2],
-  [11, 4]
-];
+let activeObstacles = LEVEL_ONE.obstacles.slice();
+let activeTargetMarkers = LEVEL_ONE.targetMarkers.slice();
 
 const MIN_CLOSE_PATH_CELLS = 4;
-const TARGET_AREA = 4;
-const ROUND_DURATION_SECONDS = 60;
 
 function cellKey(col, row) {
   return `${col},${row}`;
 }
 
-const obstacleKeySet = new Set(OBSTACLE_CELLS.map(([col, row]) => cellKey(col, row)));
+let obstacleKeySet = new Set(activeObstacles.map(([col, row]) => cellKey(col, row)));
 
 const trace = {
   active: false,
@@ -47,9 +59,10 @@ const trace = {
 };
 
 const roundState = {
-  targetArea: TARGET_AREA,
+  levelName: LEVEL_ONE.name,
+  targetArea: LEVEL_ONE.targetArea,
   currentArea: 0,
-  remainingSeconds: ROUND_DURATION_SECONDS,
+  remainingSeconds: LEVEL_ONE.durationSeconds,
   status: "playing",
   timerId: null
 };
@@ -554,7 +567,7 @@ function drawObstacles(grid) {
 
   ctx.save();
 
-  for (const [col, row] of OBSTACLE_CELLS) {
+  for (const [col, row] of activeObstacles) {
     if (!isValidGridCell(col, row, grid)) {
       continue;
     }
@@ -856,6 +869,41 @@ function resetFogState() {
   fogState.driftPhase = 0;
 }
 
+/**
+ * Initializes or resets all puzzle state from a level definition object.
+ */
+function loadLevel(level = LEVEL_ONE) {
+  GRID_CONFIG.cols = level.cols;
+  GRID_CONFIG.rows = level.rows;
+
+  player.col = level.startCell.col;
+  player.row = level.startCell.row;
+
+  activeObstacles = level.obstacles.map(([col, row]) => [col, row]);
+  obstacleKeySet = new Set(activeObstacles.map(([col, row]) => cellKey(col, row)));
+  activeTargetMarkers = level.targetMarkers.map(([col, row]) => [col, row]);
+
+  trace.active = false;
+  trace.closed = false;
+  trace.area = null;
+  trace.path = [];
+  trace.keys.clear();
+
+  roundState.levelName = level.name;
+  roundState.targetArea = level.targetArea;
+  roundState.currentArea = 0;
+  roundState.remainingSeconds = level.durationSeconds;
+  roundState.status = "playing";
+
+  fogState.delaySeconds = level.fogDelaySeconds;
+  fogState.rampSeconds = level.fogRampSeconds;
+  refractionState.baseStrength = level.refractionStrength;
+  resetFogState();
+  clearHudMessage();
+  startCountdownTimer();
+  renderScene();
+}
+
 function stepAnimation(timestamp) {
   if (lastFrameTimestamp === null) {
     lastFrameTimestamp = timestamp;
@@ -1098,8 +1146,8 @@ function drawFarTargetMarkers(grid, width, scale) {
 
   ctx.save();
 
-  for (let i = 0; i < TARGET_MARKERS.length; i++) {
-    const [col, row] = TARGET_MARKERS[i];
+  for (let i = 0; i < activeTargetMarkers.length; i++) {
+    const [col, row] = activeTargetMarkers[i];
     if (!isValidGridCell(col, row, grid)) {
       continue;
     }
@@ -1416,7 +1464,6 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawObstacles(grid);
   drawFarTargetMarkers(grid, width, scale);
   drawTracePath(grid);
-  drawTitle(width, height, scale);
   drawPlayerMarker(grid);
   drawFogLayer(width, height, scale);
   drawHudHint(width, height, scale);
@@ -1448,5 +1495,5 @@ if (typeof ResizeObserver === "function") {
 }
 
 resizeCanvas();
-startCountdownTimer();
+loadLevel(LEVEL_ONE);
 startAnimationLoop();
