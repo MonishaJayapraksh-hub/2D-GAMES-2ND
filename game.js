@@ -91,6 +91,13 @@ const hudMessage = {
   timeoutId: null
 };
 
+const pointerState = {
+  activePointerId: null,
+  dragging: false,
+  lastCol: null,
+  lastRow: null
+};
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -1507,6 +1514,108 @@ function handleKeyDown(event) {
   movePlayer(direction.dCol, direction.dRow);
 }
 
+function getCanvasPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top
+  };
+}
+
+/**
+ * Moves one cardinal step toward (targetCol, targetRow) if adjacent, or starts tracing on player's cell.
+ */
+function interactWithGridCell(targetCol, targetRow) {
+  const dCol = targetCol - player.col;
+  const dRow = targetRow - player.row;
+  const manhattan = Math.abs(dCol) + Math.abs(dRow);
+
+  if (manhattan === 0) {
+    if (!trace.active) {
+      startTrace();
+    }
+    return true;
+  }
+
+  if (manhattan === 1) {
+    return movePlayer(dCol, dRow);
+  }
+
+  return false;
+}
+
+function handlePointerDown(event) {
+  if (event.button !== undefined && event.button !== 0 && event.pointerType === "mouse") {
+    return;
+  }
+
+  canvas.focus({ preventScroll: true });
+
+  if (roundState.status !== "playing") {
+    loadLevel(LEVEL_ONE);
+    return;
+  }
+
+  const { x, y } = getCanvasPoint(event);
+  const cell = canvasToGrid(x, y);
+  if (!cell) {
+    return;
+  }
+
+  pointerState.activePointerId = event.pointerId;
+  pointerState.dragging = true;
+  pointerState.lastCol = cell.col;
+  pointerState.lastRow = cell.row;
+
+  if (typeof canvas.setPointerCapture === "function") {
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch (_) {
+      // Ignore capture errors for synthetic events
+    }
+  }
+
+  interactWithGridCell(cell.col, cell.row);
+}
+
+function handlePointerMove(event) {
+  if (!pointerState.dragging || event.pointerId !== pointerState.activePointerId) {
+    return;
+  }
+
+  if (roundState.status !== "playing") {
+    return;
+  }
+
+  const { x, y } = getCanvasPoint(event);
+  const cell = canvasToGrid(x, y);
+  if (!cell) {
+    return;
+  }
+
+  if (cell.col === pointerState.lastCol && cell.row === pointerState.lastRow) {
+    return;
+  }
+
+  pointerState.lastCol = cell.col;
+  pointerState.lastRow = cell.row;
+
+  const dCol = cell.col - player.col;
+  const dRow = cell.row - player.row;
+  if (Math.abs(dCol) + Math.abs(dRow) === 1) {
+    movePlayer(dCol, dRow);
+  }
+}
+
+function handlePointerUp(event) {
+  if (event.pointerId === pointerState.activePointerId) {
+    pointerState.activePointerId = null;
+    pointerState.dragging = false;
+    pointerState.lastCol = null;
+    pointerState.lastRow = null;
+  }
+}
+
 function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
@@ -1548,6 +1657,10 @@ function resizeCanvas() {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("resize", resizeCanvas);
+canvas.addEventListener("pointerdown", handlePointerDown);
+canvas.addEventListener("pointermove", handlePointerMove);
+canvas.addEventListener("pointerup", handlePointerUp);
+canvas.addEventListener("pointercancel", handlePointerUp);
 
 if (typeof ResizeObserver === "function") {
   new ResizeObserver(resizeCanvas).observe(canvas);
