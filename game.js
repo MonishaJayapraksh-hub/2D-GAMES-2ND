@@ -168,6 +168,7 @@ const trace = {
 };
 
 const roundState = {
+  levelIndex: 0,
   levelName: LEVEL_ONE.name,
   targetArea: LEVEL_ONE.targetArea,
   currentArea: 0,
@@ -1107,7 +1108,7 @@ function resetFogState() {
 /**
  * Initializes or resets all puzzle state from a level definition object.
  */
-function loadLevel(level = LEVEL_ONE) {
+function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
   GRID_CONFIG.cols = level.cols;
   GRID_CONFIG.rows = level.rows;
 
@@ -1124,6 +1125,7 @@ function loadLevel(level = LEVEL_ONE) {
   trace.path = [];
   trace.keys.clear();
 
+  roundState.levelIndex = levelIndex >= 0 ? levelIndex : 0;
   roundState.levelName = level.name;
   roundState.targetArea = level.targetArea;
   roundState.currentArea = 0;
@@ -1182,19 +1184,28 @@ function drawStatusHud(width, scale) {
   const lowTime = roundState.remainingSeconds <= 10;
   const segments = [
     {
+      label: "Lvl: ",
+      value: `${roundState.levelIndex + 1}/${LEVELS.length}`,
+      color: "#cbd5e1",
+      fadesInFog: false
+    },
+    {
       label: "Target Area: ",
       value: `${roundState.targetArea}`,
-      color: "#fde68a"
+      color: "#fde68a",
+      fadesInFog: true
     },
     {
       label: "Enclosed Area: ",
       value: `${roundState.currentArea}`,
-      color: areaMatched ? "#6ee7b7" : "#f4f7fb"
+      color: areaMatched ? "#6ee7b7" : "#f4f7fb",
+      fadesInFog: true
     },
     {
       label: "Time: ",
       value: formatTime(roundState.remainingSeconds),
-      color: lowTime || roundState.status === "timeout" ? "#fca5a5" : "#93c5fd"
+      color: lowTime || roundState.status === "timeout" ? "#fca5a5" : "#93c5fd",
+      fadesInFog: false
     }
   ];
 
@@ -1235,8 +1246,7 @@ function drawStatusHud(width, scale) {
   const textY = pillY + pillH / 2 + 0.5;
 
   measured.forEach((seg, index) => {
-    const isIndicator = index === 0 || index === 1;
-    const indicatorAlpha = isIndicator && roundState.status === "playing"
+    const indicatorAlpha = seg.fadesInFog && roundState.status === "playing"
       ? Math.max(0.12, 1 - fogState.density * 0.92)
       : 1;
 
@@ -1619,9 +1629,11 @@ function drawOutcomeOverlay(width, height, scale) {
     return;
   }
 
+  const uiScale = Math.max(0.85, scale);
   const isWin = roundState.status === "won";
-  const cardW = Math.min(width - 32, Math.round(420 * Math.max(0.85, scale)));
-  const cardH = Math.round(176 * Math.max(0.85, scale));
+  const isFinalLevel = roundState.levelIndex >= LEVELS.length - 1;
+  const cardW = Math.min(width - 32, Math.round(450 * uiScale));
+  const cardH = Math.round(212 * uiScale);
   const cardX = Math.round((width - cardW) / 2);
   const cardY = Math.round((height - cardH) / 2);
 
@@ -1640,23 +1652,73 @@ function drawOutcomeOverlay(width, height, scale) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const titleSize = Math.max(20, Math.round(28 * scale));
+  const titleSize = Math.max(20, Math.round(26 * scale));
   ctx.font = `bold ${titleSize}px Georgia, serif`;
   ctx.fillStyle = isWin ? "#6ee7b7" : "#fca5a5";
-  ctx.fillText(isWin ? "BEACON ALIGNED!" : "LOST IN THE FOG", width / 2, cardY + cardH * 0.28);
+  const heading = isWin
+    ? isFinalLevel
+      ? "ALL HARBORS GUIDED!"
+      : "BEACON ALIGNED!"
+    : "LOST IN THE FOG";
+  ctx.fillText(heading, width / 2, cardY + cardH * 0.22);
 
-  const bodySize = Math.max(12, Math.round(15 * scale));
+  const bodySize = Math.max(12, Math.round(14.5 * scale));
   ctx.font = `${bodySize}px Georgia, serif`;
   ctx.fillStyle = "#dbeafe";
   const detailText = isWin
-    ? `Matched target area ${roundState.targetArea} with ${formatTime(roundState.remainingSeconds)} left`
-    : `Time expired before matching target area ${roundState.targetArea}`;
-  ctx.fillText(detailText, width / 2, cardY + cardH * 0.54);
+    ? `${roundState.levelName}: matched ${roundState.targetArea} units (${formatTime(roundState.remainingSeconds)} left)`
+    : `${roundState.levelName}: time expired before matching ${roundState.targetArea} units`;
+  ctx.fillText(detailText, width / 2, cardY + cardH * 0.44);
 
-  const actionSize = Math.max(12, Math.round(14 * scale));
-  ctx.font = `bold ${actionSize}px Georgia, serif`;
-  ctx.fillStyle = "#fde68a";
-  ctx.fillText("Press Enter or R to Play Again", width / 2, cardY + cardH * 0.78);
+  const btnW = Math.round(146 * uiScale);
+  const btnH = Math.max(34, Math.round(36 * uiScale));
+  const gap = Math.round(14 * uiScale);
+  const btnY = Math.round(cardY + cardH * 0.62);
+  const radius = Math.min(9, btnH / 2);
+  const primaryId = isWin ? (isFinalLevel ? "start-game" : "next-level") : "restart-level";
+  const primaryLabel = isWin ? (isFinalLevel ? "Play Again" : "Next Level") : "Retry Level";
+
+  if (isWin && !isFinalLevel) {
+    const leftX = Math.round(width / 2 - btnW - gap / 2);
+    const rightX = leftX + btnW + gap;
+
+    buildRoundedRectPath(leftX, btnY, btnW, btnH, radius);
+    ctx.fillStyle = "rgba(15, 58, 52, 0.95)";
+    ctx.fill();
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = `bold ${Math.max(12, Math.round(14 * scale))}px Georgia, serif`;
+    ctx.fillStyle = "#ecfeff";
+    ctx.fillText(primaryLabel, leftX + btnW / 2, btnY + btnH / 2 + 0.5);
+    uiButtons.push({ id: primaryId, x: leftX, y: btnY, w: btnW, h: btnH });
+
+    buildRoundedRectPath(rightX, btnY, btnW, btnH, radius);
+    ctx.fillStyle = "rgba(42, 31, 12, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = "#fde68a";
+    ctx.stroke();
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillText("Replay", rightX + btnW / 2, btnY + btnH / 2 + 0.5);
+    uiButtons.push({ id: "restart-level", x: rightX, y: btnY, w: btnW, h: btnH });
+  } else {
+    const centerX = Math.round((width - btnW) / 2);
+    buildRoundedRectPath(centerX, btnY, btnW, btnH, radius);
+    ctx.fillStyle = isWin ? "rgba(15, 58, 52, 0.95)" : "rgba(56, 20, 26, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = isWin ? "#5eead4" : "#fca5a5";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = `bold ${Math.max(12, Math.round(14 * scale))}px Georgia, serif`;
+    ctx.fillStyle = isWin ? "#ecfeff" : "#fee2e2";
+    ctx.fillText(primaryLabel, centerX + btnW / 2, btnY + btnH / 2 + 0.5);
+    uiButtons.push({ id: primaryId, x: centerX, y: btnY, w: btnW, h: btnH });
+  }
+
+  ctx.font = `${Math.max(11, Math.round(12 * scale))}px Georgia, serif`;
+  ctx.fillStyle = "#93b0cc";
+  const hint = isWin && !isFinalLevel ? "Enter: Next Level  •  R: Replay" : "Enter or R to Play Again";
+  ctx.fillText(hint, width / 2, cardY + cardH * 0.89);
 
   ctx.restore();
 }
@@ -1917,9 +1979,21 @@ function movePlayer(dCol, dRow) {
 }
 
 function startGame() {
-  loadLevel(LEVEL_ONE);
+  loadLevel(LEVELS[0], 0);
   if (liveStatusEl) {
-    liveStatusEl.textContent = `Started ${roundState.levelName}. Target area: ${roundState.targetArea}.`;
+    liveStatusEl.textContent = `Started Level 1: ${roundState.levelName}. Target area: ${roundState.targetArea}.`;
+  }
+}
+
+function advanceToNextLevel() {
+  const nextIndex = roundState.levelIndex + 1;
+  if (nextIndex >= LEVELS.length) {
+    startGame();
+    return;
+  }
+  loadLevel(getLevelByIndex(nextIndex), nextIndex);
+  if (liveStatusEl) {
+    liveStatusEl.textContent = `Level ${nextIndex + 1}: ${roundState.levelName}. Target area: ${roundState.targetArea}.`;
   }
 }
 
@@ -1963,9 +2037,9 @@ function resumeGame() {
 }
 
 function restartLevel() {
-  loadLevel(LEVEL_ONE);
+  loadLevel(getLevelByIndex(roundState.levelIndex), roundState.levelIndex);
   if (liveStatusEl) {
-    liveStatusEl.textContent = `Restarted ${roundState.levelName}.`;
+    liveStatusEl.textContent = `Restarted Level ${roundState.levelIndex + 1}: ${roundState.levelName}.`;
   }
   return true;
 }
@@ -1996,7 +2070,11 @@ function handleKeyDown(event) {
   }
 
   if (roundState.status !== "playing") {
-    if (event.key === "Enter" || event.key.toLowerCase() === "r") {
+    const lower = event.key.toLowerCase();
+    if (roundState.status === "won" && (event.key === "Enter" || event.code === "Space" || event.key === " ")) {
+      event.preventDefault();
+      advanceToNextLevel();
+    } else if (event.key === "Enter" || lower === "r") {
       event.preventDefault();
       restartLevel();
     }
@@ -2085,6 +2163,10 @@ function handleUiButtonAction(buttonId) {
     startGame();
     return true;
   }
+  if (buttonId === "next-level") {
+    advanceToNextLevel();
+    return true;
+  }
   if (buttonId === "pause-game") {
     return pauseGame();
   }
@@ -2133,7 +2215,11 @@ function handlePointerDown(event) {
   }
 
   if (roundState.status !== "playing") {
-    restartLevel();
+    if (roundState.status === "won") {
+      advanceToNextLevel();
+    } else {
+      restartLevel();
+    }
     return;
   }
 
