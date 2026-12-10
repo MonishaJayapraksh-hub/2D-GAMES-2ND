@@ -103,6 +103,13 @@ let uiButtons = [];
 const effects = [];
 let shakeIntensity = 0;
 
+const feedbackFlash = {
+  color: "",
+  alpha: 0
+};
+
+const liveStatusEl = document.getElementById("game-status-live");
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -719,11 +726,15 @@ function spawnCollisionEffect(col, row) {
     duration: 0.38
   });
   shakeIntensity = 4.5;
+  triggerFeedbackFlash("rgba(248, 113, 113, 1)", 0.22);
 }
 
 function updateEffects(dt) {
   if (shakeIntensity > 0) {
     shakeIntensity = Math.max(0, shakeIntensity - dt * 22);
+  }
+  if (feedbackFlash.alpha > 0) {
+    feedbackFlash.alpha = Math.max(0, feedbackFlash.alpha - dt * 1.4);
   }
 
   for (let i = effects.length - 1; i >= 0; i--) {
@@ -732,6 +743,31 @@ function updateEffects(dt) {
       effects.splice(i, 1);
     }
   }
+}
+
+function triggerFeedbackFlash(color, alpha = 0.28) {
+  feedbackFlash.color = color;
+  feedbackFlash.alpha = alpha;
+}
+
+function spawnSuccessBurst(path) {
+  for (const cell of path) {
+    spawnCellRipple(cell.col, cell.row, "rgba(110, 231, 183, 0.95)");
+  }
+  triggerFeedbackFlash("rgba(110, 231, 183, 1)", 0.26);
+}
+
+function drawFeedbackFlash(width, height) {
+  if (feedbackFlash.alpha <= 0 || !feedbackFlash.color) {
+    return;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = feedbackFlash.alpha;
+  ctx.strokeStyle = feedbackFlash.color;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(0, 0, width, height);
+  ctx.restore();
 }
 
 /**
@@ -887,6 +923,9 @@ function showHudMessage(text, tone = "info", durationMs = 2400) {
   clearHudMessage();
   hudMessage.text = text;
   hudMessage.tone = tone;
+  if (liveStatusEl) {
+    liveStatusEl.textContent = text;
+  }
   if (durationMs > 0) {
     hudMessage.timeoutId = setTimeout(() => {
       hudMessage.text = "";
@@ -1592,6 +1631,7 @@ function movePlayer(dCol, dRow) {
       if (enclosedArea === roundState.targetArea) {
         roundState.status = "won";
         stopCountdownTimer();
+        spawnSuccessBurst(trace.path);
         showHudMessage(
           `Target matched! Enclosed area: ${enclosedArea} ${unitLabel}`,
           "success",
@@ -1822,6 +1862,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawHudHint(width, height, scale);
   drawStatusHud(width, scale);
   drawHudMessage(width, scale);
+  drawFeedbackFlash(width, height);
   drawOutcomeOverlay(width, height, scale);
 }
 
