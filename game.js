@@ -587,6 +587,17 @@ function isTraceCell(col, row) {
   return trace.keys.has(cellKey(col, row));
 }
 
+function isReadyToCloseTrace() {
+  if (!trace.active || trace.path.length < MIN_CLOSE_PATH_CELLS) {
+    return false;
+  }
+  const startCell = trace.path[0];
+  return Boolean(
+    startCell &&
+    Math.abs(player.col - startCell.col) + Math.abs(player.row - startCell.row) === 1
+  );
+}
+
 function orientation(p, q, r) {
   const val = (q.row - p.row) * (r.col - q.col) - (q.col - p.col) * (r.row - q.row);
   if (val === 0) {
@@ -837,10 +848,7 @@ function drawTracePath(grid) {
   // Distinct anchor ring on the trace origin cell (pulses gold when ready to close)
   const startCell = trace.path[0];
   const start = gridToCanvas(startCell.col, startCell.row, grid);
-  const readyToClose =
-    trace.active &&
-    trace.path.length >= MIN_CLOSE_PATH_CELLS &&
-    Math.abs(player.col - startCell.col) + Math.abs(player.row - startCell.row) === 1;
+  const readyToClose = isReadyToCloseTrace();
   const ringPulse = readyToClose && !prefersReducedMotion()
     ? 1 + 0.16 * Math.sin(sceneTime * 6)
     : 1;
@@ -850,6 +858,15 @@ function drawTracePath(grid) {
   ctx.beginPath();
   ctx.arc(start.centerX, start.centerY, Math.max(3, grid.cellSize * 0.19 * ringPulse), 0, Math.PI * 2);
   ctx.stroke();
+
+  // High-contrast start badge so colorblind players can always spot the loop origin
+  if (trace.active && (player.col !== startCell.col || player.row !== startCell.row)) {
+    ctx.font = `bold ${Math.max(9, Math.round(grid.cellSize * 0.22))}px Georgia, serif`;
+    ctx.fillStyle = readyToClose ? "#fde68a" : "#ccfbf1";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("S", start.centerX, start.centerY + 0.5);
+  }
 
   ctx.restore();
 }
@@ -994,11 +1011,26 @@ function drawPlayerMarker(grid) {
   ctx.fill();
   ctx.stroke();
 
-  // Inner core dot
+  // Inner core dot and cardinal directional ticks for clear contrast
   ctx.fillStyle = "#102133";
   ctx.beginPath();
   ctx.arc(centerX, centerY, Math.max(1.5, radius * 0.3), 0, Math.PI * 2);
   ctx.fill();
+
+  const tickStart = radius * 1.15;
+  const tickEnd = radius * 1.42;
+  ctx.strokeStyle = trace.active ? "rgba(94, 234, 212, 0.85)" : "rgba(255, 249, 226, 0.55)";
+  ctx.lineWidth = Math.max(1, size * 0.028);
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY - tickStart);
+  ctx.lineTo(centerX, centerY - tickEnd);
+  ctx.moveTo(centerX, centerY + tickStart);
+  ctx.lineTo(centerX, centerY + tickEnd);
+  ctx.moveTo(centerX - tickStart, centerY);
+  ctx.lineTo(centerX - tickEnd, centerY);
+  ctx.moveTo(centerX + tickStart, centerY);
+  ctx.lineTo(centerX + tickEnd, centerY);
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -1829,7 +1861,9 @@ function drawHudHint(width, height, scale) {
       ? "Out of moves! Press Enter or R to Retry"
       : "Time's up! Press Enter or R to Retry";
   } else if (trace.active) {
-    label = `Tracing (${trace.path.length})  \u2022  Return to start or tap Close  \u2022  Esc: Cancel`;
+    label = isReadyToCloseTrace()
+      ? `Tracing (${trace.path.length})  \u2022  Ready! Press Space or return to S to close`
+      : `Tracing (${trace.path.length})  \u2022  Return to S to close  \u2022  Esc: Cancel`;
   } else if (trace.closed && trace.area !== null) {
     const unitLabel = trace.area === 1 ? "grid unit" : "grid units";
     label = `Last trace: ${trace.area} ${unitLabel}  \u2022  Space/Tap: New trace`;
@@ -1852,12 +1886,7 @@ function drawHudHint(width, height, scale) {
     if (!trace.active) {
       actionSpecs.push({ id: "start-trace", label: "Trace", tone: "teal" });
     } else {
-      const startCell = trace.path[0];
-      const adjacentToStart =
-        startCell &&
-        Math.abs(player.col - startCell.col) + Math.abs(player.row - startCell.row) === 1 &&
-        trace.path.length >= MIN_CLOSE_PATH_CELLS;
-      if (adjacentToStart) {
+      if (isReadyToCloseTrace()) {
         actionSpecs.push({ id: "close-trace", label: "Close Loop", tone: "gold" });
       }
       actionSpecs.push({ id: "cancel-trace", label: "Cancel", tone: "warn" });
@@ -1877,7 +1906,9 @@ function drawHudHint(width, height, scale) {
 
   ctx.font = `${fontSize}px Georgia, serif`;
   const hintText = compact && roundState.status === "playing"
-    ? (trace.active ? `Tracing (${trace.path.length}) • Tap cells or Close` : "Tap/Drag or Arrows • Tap Trace to begin")
+    ? (trace.active
+      ? (isReadyToCloseTrace() ? "Adjacent to S • Tap Close Loop!" : `Tracing (${trace.path.length}) • Return to S`)
+      : "Tap/Drag or Arrows • Tap Trace to begin")
     : label;
   const hintW = Math.min(width - 16, Math.ceil(ctx.measureText(hintText).width) + padX * 2);
   const radius = Math.min(8, pillH / 2);
@@ -1943,6 +1974,9 @@ function startTrace() {
   trace.path = [{ col: player.col, row: player.row }];
   trace.keys = new Set([cellKey(player.col, player.row)]);
   spawnCellRipple(player.col, player.row, "rgba(153, 246, 228, 0.95)");
+  if (liveStatusEl) {
+    liveStatusEl.textContent = `Started tracing from column ${player.col + 1}, row ${player.row + 1}.`;
+  }
   renderScene();
   return true;
 }
@@ -2209,7 +2243,15 @@ function handleKeyDown(event) {
 
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
-    startTrace();
+    if (!trace.active) {
+      startTrace();
+    } else if (isReadyToCloseTrace()) {
+      const startCell = trace.path[0];
+      movePlayer(startCell.col - player.col, startCell.row - player.row);
+    } else {
+      showHudMessage("Move back to the S start cell to close the loop", "info", 1800);
+      renderScene();
+    }
     return;
   }
 
