@@ -28,6 +28,12 @@ function cellKey(col, row) {
 
 const obstacleKeySet = new Set(OBSTACLE_CELLS.map(([col, row]) => cellKey(col, row)));
 
+const trace = {
+  active: false,
+  path: [],
+  keys: new Set()
+};
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -360,6 +366,13 @@ function isObstacleCell(col, row) {
 }
 
 /**
+ * Returns true if (col, row) is already part of the active trace path.
+ */
+function isTraceCell(col, row) {
+  return trace.keys.has(cellKey(col, row));
+}
+
+/**
  * Draws evenly spaced puzzle grid lines and an outer boundary over the scene.
  */
 function drawGrid(grid) {
@@ -503,6 +516,26 @@ function canMoveToCell(col, row, grid = getGridLayout()) {
 }
 
 /**
+ * Starts boundary tracing from the player's current grid cell.
+ */
+function startTrace() {
+  if (trace.active) {
+    return false;
+  }
+
+  const grid = getGridLayout();
+  if (!canMoveToCell(player.col, player.row, grid)) {
+    return false;
+  }
+
+  trace.active = true;
+  trace.path = [{ col: player.col, row: player.row }];
+  trace.keys = new Set([cellKey(player.col, player.row)]);
+  renderScene();
+  return true;
+}
+
+/**
  * Moves the player marker by one cardinal grid cell if valid and unblocked, then redraws.
  */
 function movePlayer(dCol, dRow) {
@@ -518,14 +551,30 @@ function movePlayer(dCol, dRow) {
     return false;
   }
 
+  if (trace.active && isTraceCell(nextCol, nextRow)) {
+    return false;
+  }
+
   player.col = nextCol;
   player.row = nextRow;
+
+  if (trace.active) {
+    trace.path.push({ col: nextCol, row: nextRow });
+    trace.keys.add(cellKey(nextCol, nextRow));
+  }
+
   renderScene();
   return true;
 }
 
 function handleKeyDown(event) {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  if (event.code === "Space" || event.key === " ") {
+    event.preventDefault();
+    startTrace();
     return;
   }
 
