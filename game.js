@@ -273,6 +273,55 @@ function getGridLayout(width = viewportWidth, height = viewportHeight) {
 }
 
 /**
+ * Returns true if (col, row) is an integer cell coordinate inside the grid bounds.
+ */
+function isValidGridCell(col, row, grid = getGridLayout()) {
+  return (
+    Number.isInteger(col) &&
+    Number.isInteger(row) &&
+    col >= 0 &&
+    col < grid.cols &&
+    row >= 0 &&
+    row < grid.rows
+  );
+}
+
+/**
+ * Converts grid cell coordinates (col, row) to canvas pixel coordinates.
+ */
+function gridToCanvas(col, row, grid = getGridLayout()) {
+  const x = grid.originX + col * grid.cellSize;
+  const y = grid.originY + row * grid.cellSize;
+  return {
+    x,
+    y,
+    centerX: x + grid.cellSize / 2,
+    centerY: y + grid.cellSize / 2,
+    size: grid.cellSize
+  };
+}
+
+/**
+ * Converts canvas pixel coordinates (x, y) to a grid cell { col, row }, or null if outside the grid.
+ */
+function canvasToGrid(x, y, grid = getGridLayout()) {
+  if (grid.cellSize <= 0) {
+    return null;
+  }
+
+  const relX = x - grid.originX;
+  const relY = y - grid.originY;
+  if (relX < 0 || relY < 0 || relX >= grid.gridWidth || relY >= grid.gridHeight) {
+    return null;
+  }
+
+  return {
+    col: Math.floor(relX / grid.cellSize),
+    row: Math.floor(relY / grid.cellSize)
+  };
+}
+
+/**
  * Draws evenly spaced puzzle grid lines and an outer boundary over the scene.
  */
 function drawGrid(grid) {
