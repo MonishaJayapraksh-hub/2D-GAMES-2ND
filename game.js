@@ -834,12 +834,21 @@ function drawTracePath(grid) {
     }
   }
 
-  // Distinct anchor ring on the trace origin cell
-  const start = gridToCanvas(trace.path[0].col, trace.path[0].row, grid);
-  ctx.strokeStyle = trace.closed ? "#fde68a" : "#99f6e4";
-  ctx.lineWidth = Math.max(1.5, grid.cellSize * 0.04);
+  // Distinct anchor ring on the trace origin cell (pulses gold when ready to close)
+  const startCell = trace.path[0];
+  const start = gridToCanvas(startCell.col, startCell.row, grid);
+  const readyToClose =
+    trace.active &&
+    trace.path.length >= MIN_CLOSE_PATH_CELLS &&
+    Math.abs(player.col - startCell.col) + Math.abs(player.row - startCell.row) === 1;
+  const ringPulse = readyToClose && !prefersReducedMotion()
+    ? 1 + 0.16 * Math.sin(sceneTime * 6)
+    : 1;
+
+  ctx.strokeStyle = trace.closed || readyToClose ? "#fde68a" : "#99f6e4";
+  ctx.lineWidth = Math.max(1.5, grid.cellSize * (readyToClose ? 0.055 : 0.04));
   ctx.beginPath();
-  ctx.arc(start.centerX, start.centerY, Math.max(3, grid.cellSize * 0.18), 0, Math.PI * 2);
+  ctx.arc(start.centerX, start.centerY, Math.max(3, grid.cellSize * 0.19 * ringPulse), 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.restore();
@@ -864,7 +873,7 @@ function spawnCollisionEffect(col, row) {
     age: 0,
     duration: 0.38
   });
-  shakeIntensity = 4.5;
+  shakeIntensity = prefersReducedMotion() ? 0 : 4.5;
   triggerFeedbackFlash("rgba(248, 113, 113, 1)", 0.22);
 }
 
@@ -949,18 +958,6 @@ function drawEffects(grid) {
   ctx.restore();
 }
 
-function drawTitle(width, height, scale) {
-  ctx.textAlign = "center";
-
-  ctx.fillStyle = "#f4f7fb";
-  ctx.font = `bold ${Math.round(46 * scale)}px Georgia, serif`;
-  ctx.fillText("THE LIGHTHOUSE", width * 0.56, height * 0.36);
-
-  ctx.fillStyle = "#b8cbe0";
-  ctx.font = `${Math.round(18 * scale)}px Georgia, serif`;
-  ctx.fillText("Press Enter or Click to Begin", width * 0.56, height * 0.44);
-}
-
 /**
  * Draws the player marker centered inside its current grid cell.
  */
@@ -970,27 +967,28 @@ function drawPlayerMarker(grid) {
   }
 
   const { x, y, centerX, centerY, size } = gridToCanvas(player.col, player.row, grid);
-  const radius = Math.max(2, size * 0.26);
+  const pulse = prefersReducedMotion() ? 1 : 0.94 + 0.06 * Math.sin(sceneTime * 3.4);
+  const radius = Math.max(2, size * 0.26 * pulse);
 
   ctx.save();
 
   // Subtle highlight inside the active cell
-  ctx.fillStyle = "rgba(255, 234, 156, 0.14)";
+  ctx.fillStyle = trace.active ? "rgba(94, 234, 212, 0.16)" : "rgba(255, 234, 156, 0.14)";
   ctx.fillRect(x + 1, y + 1, Math.max(0, size - 2), Math.max(0, size - 2));
 
   // Soft outer glow
-  const glow = ctx.createRadialGradient(centerX, centerY, radius * 0.2, centerX, centerY, radius * 1.9);
-  glow.addColorStop(0, "rgba(255, 238, 173, 0.55)");
+  const glow = ctx.createRadialGradient(centerX, centerY, radius * 0.2, centerX, centerY, radius * 2.05);
+  glow.addColorStop(0, "rgba(255, 238, 173, 0.58)");
   glow.addColorStop(1, "rgba(255, 238, 173, 0)");
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radius * 1.9, 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radius * 2.05, 0, Math.PI * 2);
   ctx.fill();
 
   // Marker disc
   ctx.fillStyle = "#ffe694";
-  ctx.strokeStyle = "#fff9e2";
-  ctx.lineWidth = Math.max(1.5, size * 0.04);
+  ctx.strokeStyle = trace.active ? "#5eead4" : "#fff9e2";
+  ctx.lineWidth = Math.max(1.5, size * 0.045);
   ctx.beginPath();
   ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
   ctx.fill();
@@ -1180,6 +1178,13 @@ function loadLevel(level = LEVEL_ONE, levelIndex = LEVELS.indexOf(level)) {
   renderScene();
 }
 
+function prefersReducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 function stepAnimation(timestamp) {
   if (lastFrameTimestamp === null) {
     lastFrameTimestamp = timestamp;
@@ -1187,8 +1192,9 @@ function stepAnimation(timestamp) {
   const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTimestamp) / 1000));
   lastFrameTimestamp = timestamp;
 
-  sceneTime += dt;
-  beaconAngle = Math.sin(sceneTime * 0.35) * 0.09;
+  const reduced = prefersReducedMotion();
+  sceneTime += reduced ? dt * 0.15 : dt;
+  beaconAngle = reduced ? 0 : Math.sin(sceneTime * 0.35) * 0.09;
   updateFogState(dt);
   updateEffects(dt);
   renderScene();
