@@ -494,19 +494,24 @@ function drawLighthouse(width, height, horizonY, scale, sweepAngle = beaconAngle
 }
 
 /**
- * Computes centered, canvas-fitted grid dimensions in logical CSS pixels.
+ * Computes centered, canvas-fitted grid dimensions while reserving HUD margins.
  */
 function getGridLayout(width = viewportWidth, height = viewportHeight) {
   const { cols, rows, paddingRatio, minPadding } = GRID_CONFIG;
-  const rawPadding = Math.max(minPadding, Math.round(Math.min(width, height) * paddingRatio));
-  const padding = Math.min(rawPadding, Math.floor(Math.min(width, height) * 0.2));
-  const availableWidth = Math.max(0, width - padding * 2);
-  const availableHeight = Math.max(0, height - padding * 2);
+  const scale = Math.min(width / 960, height / 540);
+  const compact = width < 640;
+  const rawSidePad = Math.max(minPadding, Math.round(Math.min(width, height) * paddingRatio));
+  const sidePadding = Math.min(rawSidePad, Math.floor(width * 0.12));
+  const topReserve = compact ? 74 : Math.max(46, Math.round(48 * scale));
+  const bottomReserve = compact ? 76 : Math.max(44, Math.round(46 * scale));
+
+  const availableWidth = Math.max(0, width - sidePadding * 2);
+  const availableHeight = Math.max(0, height - topReserve - bottomReserve);
   const cellSize = Math.floor(Math.min(availableWidth / cols, availableHeight / rows));
   const gridWidth = cols * cellSize;
   const gridHeight = rows * cellSize;
   const originX = Math.floor((width - gridWidth) / 2);
-  const originY = Math.floor((height - gridHeight) / 2);
+  const originY = topReserve + Math.floor((availableHeight - gridHeight) / 2);
 
   return {
     cols,
