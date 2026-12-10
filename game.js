@@ -22,6 +22,8 @@ const OBSTACLE_CELLS = [
   [10, 3]
 ];
 
+const MIN_CLOSE_PATH_CELLS = 4;
+
 function cellKey(col, row) {
   return `${col},${row}`;
 }
@@ -30,6 +32,7 @@ const obstacleKeySet = new Set(OBSTACLE_CELLS.map(([col, row]) => cellKey(col, r
 
 const trace = {
   active: false,
+  closed: false,
   path: [],
   keys: new Set()
 };
@@ -453,17 +456,17 @@ function drawObstacles(grid) {
 }
 
 /**
- * Draws the active boundary trace path across visited grid cells.
+ * Draws the active or closed boundary trace path across grid cells.
  */
 function drawTracePath(grid) {
-  if (!trace.active || trace.path.length === 0 || grid.cellSize <= 0) {
+  if ((!trace.active && !trace.closed) || trace.path.length === 0 || grid.cellSize <= 0) {
     return;
   }
 
   ctx.save();
 
   // Subtle fill on each traced cell
-  ctx.fillStyle = "rgba(94, 234, 212, 0.16)";
+  ctx.fillStyle = trace.closed ? "rgba(110, 231, 183, 0.20)" : "rgba(94, 234, 212, 0.16)";
   for (const cell of trace.path) {
     if (!isValidGridCell(cell.col, cell.row, grid)) {
       continue;
@@ -487,18 +490,40 @@ function drawTracePath(grid) {
       }
     });
 
-    ctx.strokeStyle = "rgba(94, 234, 212, 0.30)";
+    ctx.strokeStyle = trace.closed ? "rgba(110, 231, 183, 0.34)" : "rgba(94, 234, 212, 0.30)";
     ctx.lineWidth = Math.max(4, grid.cellSize * 0.22);
     ctx.stroke();
 
-    ctx.strokeStyle = "#5eead4";
+    ctx.strokeStyle = trace.closed ? "#6ee7b7" : "#5eead4";
     ctx.lineWidth = Math.max(2, grid.cellSize * 0.09);
     ctx.stroke();
+
+    // Draw the closing segment back to the starting cell clearly when closed
+    if (trace.closed) {
+      const last = gridToCanvas(
+        trace.path[trace.path.length - 1].col,
+        trace.path[trace.path.length - 1].row,
+        grid
+      );
+      const first = gridToCanvas(trace.path[0].col, trace.path[0].row, grid);
+
+      ctx.beginPath();
+      ctx.moveTo(last.centerX, last.centerY);
+      ctx.lineTo(first.centerX, first.centerY);
+
+      ctx.strokeStyle = "rgba(253, 230, 138, 0.45)";
+      ctx.lineWidth = Math.max(5, grid.cellSize * 0.24);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = Math.max(2.5, grid.cellSize * 0.11);
+      ctx.stroke();
+    }
   }
 
   // Distinct anchor ring on the trace origin cell
   const start = gridToCanvas(trace.path[0].col, trace.path[0].row, grid);
-  ctx.strokeStyle = "#99f6e4";
+  ctx.strokeStyle = trace.closed ? "#fde68a" : "#99f6e4";
   ctx.lineWidth = Math.max(1.5, grid.cellSize * 0.04);
   ctx.beginPath();
   ctx.arc(start.centerX, start.centerY, Math.max(3, grid.cellSize * 0.18), 0, Math.PI * 2);
@@ -584,6 +609,7 @@ function startTrace() {
   }
 
   trace.active = true;
+  trace.closed = false;
   trace.path = [{ col: player.col, row: player.row }];
   trace.keys = new Set([cellKey(player.col, player.row)]);
   renderScene();
@@ -606,8 +632,27 @@ function movePlayer(dCol, dRow) {
     return false;
   }
 
-  if (trace.active && isTraceCell(nextCol, nextRow)) {
-    return false;
+  if (trace.active) {
+    const startCell = trace.path[0];
+    const isReturningToStart =
+      startCell && nextCol === startCell.col && nextRow === startCell.row;
+
+    if (isReturningToStart) {
+      if (trace.path.length < MIN_CLOSE_PATH_CELLS) {
+        return false;
+      }
+
+      player.col = nextCol;
+      player.row = nextRow;
+      trace.active = false;
+      trace.closed = true;
+      renderScene();
+      return true;
+    }
+
+    if (isTraceCell(nextCol, nextRow)) {
+      return false;
+    }
   }
 
   player.col = nextCol;
