@@ -1,6 +1,10 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
+let viewportWidth = canvas.width || 960;
+let viewportHeight = canvas.height || 540;
+let sceneTime = 0;
+
 const STARS = [
   [0.08, 0.14, 1.3], [0.15, 0.28, 1.0], [0.24, 0.11, 1.5],
   [0.33, 0.22, 1.1], [0.42, 0.09, 1.4], [0.51, 0.19, 1.2],
@@ -8,7 +12,7 @@ const STARS = [
   [0.88, 0.18, 1.4], [0.94, 0.30, 1.1], [0.38, 0.34, 1.0]
 ];
 
-function drawSky(width, horizonY, scale) {
+function drawSky(width, horizonY, scale, time = sceneTime) {
   const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
   sky.addColorStop(0, "#050c17");
   sky.addColorStop(0.55, "#0d1f36");
@@ -17,9 +21,11 @@ function drawSky(width, horizonY, scale) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, horizonY);
 
-  // Stars
-  ctx.fillStyle = "rgba(230, 240, 255, 0.85)";
-  for (const [nx, ny, r] of STARS) {
+  // Subtle twinkling stars
+  for (let i = 0; i < STARS.length; i++) {
+    const [nx, ny, r] = STARS[i];
+    const twinkle = 0.65 + 0.35 * Math.sin(time * 1.4 + i * 1.7);
+    ctx.fillStyle = `rgba(230, 240, 255, ${(0.85 * twinkle).toFixed(3)})`;
     ctx.beginPath();
     ctx.arc(nx * width, ny * horizonY, Math.max(0.8, r * scale), 0, Math.PI * 2);
     ctx.fill();
@@ -42,6 +48,13 @@ function drawSky(width, horizonY, scale) {
   ctx.beginPath();
   ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
   ctx.fill();
+
+  // Atmospheric coastal horizon mist
+  const mist = ctx.createLinearGradient(0, horizonY - 40 * scale, 0, horizonY);
+  mist.addColorStop(0, "rgba(140, 185, 225, 0)");
+  mist.addColorStop(1, "rgba(140, 185, 225, 0.12)");
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, horizonY - 40 * scale, width, 40 * scale);
 
   return moonX;
 }
@@ -72,7 +85,7 @@ function drawShoreline(width, horizonY, scale) {
   ctx.fill();
 }
 
-function drawSea(width, height, horizonY, scale, moonX) {
+function drawSea(width, height, horizonY, scale, moonX, time = sceneTime) {
   const sea = ctx.createLinearGradient(0, horizonY, 0, height);
   sea.addColorStop(0, "#0e263d");
   sea.addColorStop(0.55, "#091b2e");
@@ -90,21 +103,23 @@ function drawSea(width, height, horizonY, scale, moonX) {
   for (let i = 0; i < 9; i++) {
     const t = (i + 0.5) / 9;
     const y = horizonY + t * seaH * 0.88;
+    const drift = Math.sin(time * 1.2 + i * 0.9) * 3 * scale;
     const w = (18 + i * 7) * scale;
     const alpha = 0.22 * (1 - t * 0.7);
     ctx.fillStyle = `rgba(244, 232, 193, ${alpha.toFixed(3)})`;
-    ctx.fillRect(moonX - w / 2, y, w, Math.max(1.5, 2.2 * scale));
+    ctx.fillRect(moonX - w / 2 + drift, y, w, Math.max(1.5, 2.2 * scale));
   }
 
   // Gentle ocean wave highlights
   const waves = [
     [0.36, 0.22, 70], [0.58, 0.38, 95], [0.46, 0.62, 110],
-    [0.72, 0.76, 85], [0.62, 0.16, 55]
+    [0.72, 0.76, 85], [0.62, 0.16, 55], [0.28, 0.48, 64]
   ];
   ctx.fillStyle = "rgba(150, 195, 235, 0.12)";
-  for (const [nx, ny, len] of waves) {
-    ctx.fillRect(nx * width, horizonY + ny * seaH, len * scale, Math.max(1, 1.5 * scale));
-  }
+  waves.forEach(([nx, ny, len], index) => {
+    const waveShift = Math.sin(time * 0.9 + index * 1.3) * 6 * scale;
+    ctx.fillRect(nx * width + waveShift, horizonY + ny * seaH, len * scale, Math.max(1, 1.5 * scale));
+  });
 }
 
 function drawLighthouse(width, height, horizonY, scale) {
@@ -224,7 +239,7 @@ function drawTitle(width, height, scale) {
   ctx.fillText("Press Enter or Click to Begin", width * 0.56, height * 0.44);
 }
 
-function renderScene(width, height) {
+function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
 
@@ -241,6 +256,9 @@ function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const displayWidth = rect.width > 0 ? Math.round(rect.width) : 960;
   const displayHeight = rect.height > 0 ? Math.round(rect.height) : 540;
+
+  viewportWidth = displayWidth;
+  viewportHeight = displayHeight;
 
   canvas.width = displayWidth * dpr;
   canvas.height = displayHeight * dpr;
