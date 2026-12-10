@@ -8,6 +8,11 @@ const GRID_CONFIG = {
   minPadding: 16
 };
 
+const player = {
+  col: Math.floor(GRID_CONFIG.cols / 2),
+  row: GRID_CONFIG.rows - 2
+};
+
 let viewportWidth = canvas.width || 960;
 let viewportHeight = canvas.height || 540;
 let sceneTime = 0;
@@ -368,6 +373,50 @@ function drawTitle(width, height, scale) {
   ctx.fillText("Press Enter or Click to Begin", width * 0.56, height * 0.44);
 }
 
+/**
+ * Draws the player marker centered inside its current grid cell.
+ */
+function drawPlayerMarker(grid) {
+  if (grid.cellSize <= 0 || !isValidGridCell(player.col, player.row, grid)) {
+    return;
+  }
+
+  const { x, y, centerX, centerY, size } = gridToCanvas(player.col, player.row, grid);
+  const radius = Math.max(2, size * 0.26);
+
+  ctx.save();
+
+  // Subtle highlight inside the active cell
+  ctx.fillStyle = "rgba(255, 234, 156, 0.14)";
+  ctx.fillRect(x + 1, y + 1, Math.max(0, size - 2), Math.max(0, size - 2));
+
+  // Soft outer glow
+  const glow = ctx.createRadialGradient(centerX, centerY, radius * 0.2, centerX, centerY, radius * 1.9);
+  glow.addColorStop(0, "rgba(255, 238, 173, 0.55)");
+  glow.addColorStop(1, "rgba(255, 238, 173, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Marker disc
+  ctx.fillStyle = "#ffe694";
+  ctx.strokeStyle = "#fff9e2";
+  ctx.lineWidth = Math.max(1.5, size * 0.04);
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner core dot
+  ctx.fillStyle = "#102133";
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, Math.max(1.5, radius * 0.3), 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function renderScene(width = viewportWidth, height = viewportHeight) {
   const horizonY = height * 0.68;
   const scale = Math.min(width / 960, height / 540);
@@ -380,6 +429,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawLighthouse(width, height, horizonY, scale);
   drawGrid(grid);
   drawTitle(width, height, scale);
+  drawPlayerMarker(grid);
 }
 
 function resizeCanvas() {
