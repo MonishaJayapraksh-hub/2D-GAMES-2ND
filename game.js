@@ -452,6 +452,61 @@ function drawObstacles(grid) {
   ctx.restore();
 }
 
+/**
+ * Draws the active boundary trace path across visited grid cells.
+ */
+function drawTracePath(grid) {
+  if (!trace.active || trace.path.length === 0 || grid.cellSize <= 0) {
+    return;
+  }
+
+  ctx.save();
+
+  // Subtle fill on each traced cell
+  ctx.fillStyle = "rgba(94, 234, 212, 0.16)";
+  for (const cell of trace.path) {
+    if (!isValidGridCell(cell.col, cell.row, grid)) {
+      continue;
+    }
+    const { x, y, size } = gridToCanvas(cell.col, cell.row, grid);
+    ctx.fillRect(x + 1, y + 1, Math.max(0, size - 2), Math.max(0, size - 2));
+  }
+
+  // Connected path line through cell centers
+  if (trace.path.length > 1) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.beginPath();
+    trace.path.forEach((cell, index) => {
+      const { centerX, centerY } = gridToCanvas(cell.col, cell.row, grid);
+      if (index === 0) {
+        ctx.moveTo(centerX, centerY);
+      } else {
+        ctx.lineTo(centerX, centerY);
+      }
+    });
+
+    ctx.strokeStyle = "rgba(94, 234, 212, 0.30)";
+    ctx.lineWidth = Math.max(4, grid.cellSize * 0.22);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = Math.max(2, grid.cellSize * 0.09);
+    ctx.stroke();
+  }
+
+  // Distinct anchor ring on the trace origin cell
+  const start = gridToCanvas(trace.path[0].col, trace.path[0].row, grid);
+  ctx.strokeStyle = "#99f6e4";
+  ctx.lineWidth = Math.max(1.5, grid.cellSize * 0.04);
+  ctx.beginPath();
+  ctx.arc(start.centerX, start.centerY, Math.max(3, grid.cellSize * 0.18), 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawTitle(width, height, scale) {
   ctx.textAlign = "center";
 
@@ -599,6 +654,7 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawLighthouse(width, height, horizonY, scale);
   drawGrid(grid);
   drawObstacles(grid);
+  drawTracePath(grid);
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
 }
