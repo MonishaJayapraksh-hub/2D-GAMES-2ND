@@ -37,6 +37,12 @@ const trace = {
   keys: new Set()
 };
 
+const hudMessage = {
+  text: "",
+  tone: "info",
+  timeoutId: null
+};
+
 const KEY_DIRECTIONS = {
   arrowup: { dCol: 0, dRow: -1 },
   w: { dCol: 0, dRow: -1 },
@@ -595,6 +601,138 @@ function canMoveToCell(col, row, grid = getGridLayout()) {
   return isValidGridCell(col, row, grid) && !isObstacleCell(col, row);
 }
 
+function buildRoundedRectPath(x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+const HUD_TONE_STYLES = {
+  success: {
+    fill: "rgba(12, 42, 36, 0.88)",
+    stroke: "rgba(110, 231, 183, 0.85)",
+    text: "#d1fae5"
+  },
+  error: {
+    fill: "rgba(52, 16, 22, 0.88)",
+    stroke: "rgba(252, 165, 165, 0.85)",
+    text: "#fee2e2"
+  },
+  warning: {
+    fill: "rgba(42, 31, 12, 0.88)",
+    stroke: "rgba(253, 224, 71, 0.80)",
+    text: "#fef08a"
+  },
+  info: {
+    fill: "rgba(6, 14, 24, 0.84)",
+    stroke: "rgba(186, 220, 250, 0.45)",
+    text: "#d9e8f7"
+  }
+};
+
+function clearHudMessage() {
+  if (hudMessage.timeoutId !== null) {
+    clearTimeout(hudMessage.timeoutId);
+    hudMessage.timeoutId = null;
+  }
+  hudMessage.text = "";
+  hudMessage.tone = "info";
+}
+
+function showHudMessage(text, tone = "info", durationMs = 2400) {
+  clearHudMessage();
+  hudMessage.text = text;
+  hudMessage.tone = tone;
+  if (durationMs > 0) {
+    hudMessage.timeoutId = setTimeout(() => {
+      hudMessage.text = "";
+      hudMessage.tone = "info";
+      hudMessage.timeoutId = null;
+      renderScene();
+    }, durationMs);
+  }
+}
+
+/**
+ * Draws a brief HUD toast message at the top center when active.
+ */
+function drawHudMessage(width, scale) {
+  if (!hudMessage.text) {
+    return;
+  }
+
+  const fontSize = Math.max(11, Math.round(13 * scale));
+  const padX = Math.max(12, Math.round(16 * scale));
+  const pillH = Math.max(24, fontSize + Math.round(10 * scale));
+  const style = HUD_TONE_STYLES[hudMessage.tone] || HUD_TONE_STYLES.info;
+
+  ctx.save();
+  ctx.font = `bold ${fontSize}px Georgia, serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const pillW = Math.ceil(ctx.measureText(hudMessage.text).width) + padX * 2;
+  const pillX = Math.round((width - pillW) / 2);
+  const pillY = Math.round(Math.max(8, 10 * scale));
+  const radius = Math.min(8, pillH / 2);
+
+  buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+  ctx.strokeStyle = style.stroke;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = style.text;
+  ctx.fillText(hudMessage.text, width / 2, pillY + pillH / 2 + 0.5);
+
+  ctx.restore();
+}
+
+/**
+ * Draws a compact HUD hint explaining how to start and cancel a trace.
+ */
+function drawHudHint(width, height, scale) {
+  const label = trace.active
+    ? `Tracing (${trace.path.length})  \u2022  Return to start to close  \u2022  Esc: Cancel`
+    : "Space: Start trace  \u2022  Esc: Cancel trace";
+
+  const fontSize = Math.max(11, Math.round(13 * scale));
+  const padX = Math.max(10, Math.round(14 * scale));
+  const pillH = Math.max(22, fontSize + Math.round(10 * scale));
+
+  ctx.save();
+  ctx.font = `${fontSize}px Georgia, serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const pillW = Math.ceil(ctx.measureText(label).width) + padX * 2;
+  const pillX = Math.round((width - pillW) / 2);
+  const pillY = Math.round(height - pillH - Math.max(6, 8 * scale));
+  const radius = Math.min(8, pillH / 2);
+
+  buildRoundedRectPath(pillX, pillY, pillW, pillH, radius);
+
+  ctx.fillStyle = "rgba(6, 14, 24, 0.80)";
+  ctx.fill();
+  ctx.strokeStyle = trace.active ? "rgba(94, 234, 212, 0.55)" : "rgba(186, 220, 250, 0.32)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = trace.active ? "#ccfbf1" : "#c8d9eb";
+  ctx.fillText(label, width / 2, pillY + pillH / 2 + 0.5);
+
+  ctx.restore();
+}
+
 /**
  * Starts boundary tracing from the player's current grid cell.
  */
@@ -608,10 +746,28 @@ function startTrace() {
     return false;
   }
 
+  clearHudMessage();
   trace.active = true;
   trace.closed = false;
   trace.path = [{ col: player.col, row: player.row }];
   trace.keys = new Set([cellKey(player.col, player.row)]);
+  renderScene();
+  return true;
+}
+
+/**
+ * Cancels the active boundary trace and clears the visible path.
+ */
+function cancelTrace() {
+  if (!trace.active) {
+    return false;
+  }
+
+  trace.active = false;
+  trace.closed = false;
+  trace.path = [];
+  trace.keys.clear();
+  showHudMessage("Trace cancelled", "warning");
   renderScene();
   return true;
 }
@@ -628,7 +784,15 @@ function movePlayer(dCol, dRow) {
   const nextCol = player.col + dCol;
   const nextRow = player.row + dRow;
 
-  if (!canMoveToCell(nextCol, nextRow, grid)) {
+  if (!isValidGridCell(nextCol, nextRow, grid)) {
+    return false;
+  }
+
+  if (isObstacleCell(nextCol, nextRow)) {
+    if (trace.active) {
+      showHudMessage("Invalid path: cannot cross obstacles", "error");
+      renderScene();
+    }
     return false;
   }
 
@@ -639,6 +803,8 @@ function movePlayer(dCol, dRow) {
 
     if (isReturningToStart) {
       if (trace.path.length < MIN_CLOSE_PATH_CELLS) {
+        showHudMessage("Invalid path: too short to enclose an area", "error");
+        renderScene();
         return false;
       }
 
@@ -646,11 +812,14 @@ function movePlayer(dCol, dRow) {
       player.row = nextRow;
       trace.active = false;
       trace.closed = true;
+      showHudMessage("Boundary closed!", "success");
       renderScene();
       return true;
     }
 
     if (isTraceCell(nextCol, nextRow)) {
+      showHudMessage("Invalid path: cannot revisit traced cells", "error");
+      renderScene();
       return false;
     }
   }
@@ -678,6 +847,12 @@ function handleKeyDown(event) {
     return;
   }
 
+  if (event.key === "Escape") {
+    event.preventDefault();
+    cancelTrace();
+    return;
+  }
+
   const direction = KEY_DIRECTIONS[event.key.toLowerCase()];
   if (!direction) {
     return;
@@ -702,6 +877,8 @@ function renderScene(width = viewportWidth, height = viewportHeight) {
   drawTracePath(grid);
   drawTitle(width, height, scale);
   drawPlayerMarker(grid);
+  drawHudHint(width, height, scale);
+  drawHudMessage(width, scale);
 }
 
 function resizeCanvas() {
