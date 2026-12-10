@@ -33,6 +33,7 @@ const obstacleKeySet = new Set(OBSTACLE_CELLS.map(([col, row]) => cellKey(col, r
 const trace = {
   active: false,
   closed: false,
+  area: null,
   path: [],
   keys: new Set()
 };
@@ -379,6 +380,99 @@ function isObstacleCell(col, row) {
  */
 function isTraceCell(col, row) {
   return trace.keys.has(cellKey(col, row));
+}
+
+function orientation(p, q, r) {
+  const val = (q.row - p.row) * (r.col - q.col) - (q.col - p.col) * (r.row - q.row);
+  if (val === 0) {
+    return 0;
+  }
+  return val > 0 ? 1 : 2;
+}
+
+function onSegment(p, q, r) {
+  return (
+    q.col <= Math.max(p.col, r.col) &&
+    q.col >= Math.min(p.col, r.col) &&
+    q.row <= Math.max(p.row, r.row) &&
+    q.row >= Math.min(p.row, r.row)
+  );
+}
+
+function segmentsIntersect(p1, q1, p2, q2) {
+  const o1 = orientation(p1, q1, p2);
+  const o2 = orientation(p1, q1, q2);
+  const o3 = orientation(p2, q2, p1);
+  const o4 = orientation(p2, q2, q1);
+
+  if (o1 !== o2 && o3 !== o4) {
+    return true;
+  }
+
+  if (o1 === 0 && onSegment(p1, p2, q1)) return true;
+  if (o2 === 0 && onSegment(p1, q2, q1)) return true;
+  if (o3 === 0 && onSegment(p2, p1, q2)) return true;
+  if (o4 === 0 && onSegment(p2, q1, q2)) return true;
+
+  return false;
+}
+
+/**
+ * Returns true if a closed grid path repeats vertices or has intersecting non-adjacent edges.
+ */
+function isSelfIntersectingPath(path) {
+  const n = path.length;
+  if (n < 3) {
+    return false;
+  }
+
+  const seen = new Set();
+  for (const cell of path) {
+    const key = cellKey(cell.col, cell.row);
+    if (seen.has(key)) {
+      return true;
+    }
+    seen.add(key);
+  }
+
+  for (let i = 0; i < n; i++) {
+    const a1 = path[i];
+    const a2 = path[(i + 1) % n];
+
+    for (let j = i + 1; j < n; j++) {
+      // Skip adjacent edges (including closing edge to first edge)
+      if (j === i + 1 || (i === 0 && j === n - 1)) {
+        continue;
+      }
+
+      const b1 = path[j];
+      const b2 = path[(j + 1) % n];
+      if (segmentsIntersect(a1, a2, b1, b2)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Calculates the enclosed polygon area in grid-cell units via the shoelace formula.
+ */
+function calculatePolygonArea(path) {
+  const n = path.length;
+  if (n < 3) {
+    return 0;
+  }
+
+  let doubleArea = 0;
+  for (let i = 0; i < n; i++) {
+    const curr = path[i];
+    const next = path[(i + 1) % n];
+    doubleArea += curr.col * next.row - next.col * curr.row;
+  }
+
+  return Math.abs(doubleArea) / 2;
 }
 
 /**
@@ -749,6 +843,7 @@ function startTrace() {
   clearHudMessage();
   trace.active = true;
   trace.closed = false;
+  trace.area = null;
   trace.path = [{ col: player.col, row: player.row }];
   trace.keys = new Set([cellKey(player.col, player.row)]);
   renderScene();
@@ -765,6 +860,7 @@ function cancelTrace() {
 
   trace.active = false;
   trace.closed = false;
+  trace.area = null;
   trace.path = [];
   trace.keys.clear();
   showHudMessage("Trace cancelled", "warning");
@@ -808,17 +904,31 @@ function movePlayer(dCol, dRow) {
         return false;
       }
 
+      if (isSelfIntersectingPath(trace.path)) {
+        showHudMessage("Invalid path: cannot self-intersect", "error");
+        renderScene();
+        return false;
+      }
+
+      const enclosedArea = calculatePolygonArea(trace.path);
+      if (enclosedArea <= 0) {
+        showHudMessage("Invalid path: encloses zero area", "error");
+        renderScene();
+        return false;
+      }
+
       player.col = nextCol;
       player.row = nextRow;
       trace.active = false;
       trace.closed = true;
+      trace.area = enclosedArea;
       showHudMessage("Boundary closed!", "success");
       renderScene();
       return true;
     }
 
     if (isTraceCell(nextCol, nextRow)) {
-      showHudMessage("Invalid path: cannot revisit traced cells", "error");
+      showHudMessage("Invalid path: cannot self-intersect or revisit cells", "error");
       renderScene();
       return false;
     }
